@@ -8,9 +8,51 @@
   "background_color": "#e9e3d6",
   "theme_color": "#e9e3d6",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "text/plain": [".txt"] } }
-  ]
+    {
+      "action": "./",
+      "accept": {
+        "text/plain": [
+          ".txt"
+        ],
+        "application/pdf": [
+          ".pdf"
+        ],
+        "application/epub+zip": [
+          ".epub"
+        ]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "files": [
+        {
+          "name": "books",
+          "accept": [
+            "text/plain",
+            ".txt",
+            "application/pdf",
+            ".pdf",
+            "application/epub+zip",
+            ".epub",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".docx"
+          ]
+        }
+      ]
+    }
+  }
 }

@@ -18,9 +18,15 @@
 <!-- 서재 -->
 <section id="library">
   <header><h1>책장</h1></header>
+  <div id="pickbar" class="bar top" hidden>
+    <button id="pickClose" class="ib" aria-label="고르기 끝">✕</button>
+    <span id="pickCount"></span>
+    <button id="pickShare">공유</button>
+    <button id="pickDel">지우기</button>
+  </div>
   <ul id="books"></ul>
-  <p id="empty" class="hint">아래 「파일 찾기」로 txt · PDF · EPUB · 워드(docx) 파일을 열면 여기에 꽂힙니다. 책과 읽은 위치는 이 폰 안에만 저장됩니다.</p>
-  <button id="fab" class="btn">📂 파일 찾기</button>
+  <p id="empty" class="hint">아래 ＋ 로 txt · PDF · EPUB · 워드(docx) 파일을 열면 여기에 꽂힙니다. 책과 읽은 위치는 이 폰 안에만 저장됩니다.</p>
+  <button id="fab" class="btn" aria-label="파일 찾기">+</button>
   <input type="file" id="file" accept=".txt,.md,.text,.csv,.log,.pdf,.epub,.docx,.html,.htm,.xhtml,text/plain,application/pdf,application/epub+zip" hidden>
 </section>
 

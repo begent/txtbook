@@ -210,14 +210,8 @@ function paginate() {
     if (bold) lines.push({ blank: true, o: g + t.length });
   });
 
-  pages = [];
-  let pg = null;
-  for (const ln of lines) {
-    if (!pg || pg.lines.length >= per) { if (ln.blank) continue; pg = { s: ln.o, lines: [] }; pages.push(pg); }
-    pg.lines.push(ln);
-  }
-  for (let i = 0; i < pages.length; i++) pages[i].e = i + 1 < pages.length ? pages[i + 1].s : text.length;
-  if (!pages.length) pages.push({ s: 0, e: 0, lines: [] });
+  allLines = lines;
+  groupPages(0);
 
   const root = document.documentElement.style;
   root.setProperty('--fs', fs + 'px'); root.setProperty('--lh', lineH + 'px');
@@ -226,6 +220,27 @@ function paginate() {
   calcRead();
 }
 
+/* 줄 목록을 쪽으로 묶는다. anchor 줄에서 한 쪽이 시작하게 — 위아래로 밀어 읽은 자리에서 쪽이 이어진다 */
+let allLines = [];
+function groupPages(anchor) {
+  const L = allLines, per = geo.per, out = [];
+  anchor = clamp(anchor, 0, Math.max(0, L.length - 1));
+  for (let i = anchor; i > 0;) { const a = Math.max(0, i - per); out.unshift({ li: a, lines: L.slice(a, i) }); i = a; }
+  for (let j = anchor; j < L.length;) {
+    while (j < L.length && L[j].blank && j !== anchor) j++;           // 쪽 맨 위 빈 줄은 건너뜀
+    if (j >= L.length) break;
+    out.push({ li: j, lines: L.slice(j, j + per) }); j += per;
+  }
+  pages = out.length ? out : [{ li: 0, lines: [] }];
+  pages.forEach(p => { const f = p.lines.find(l => !l.blank) || p.lines[0]; p.s = f ? f.o : 0; });
+  for (let i = 0; i < pages.length; i++) pages[i].e = i + 1 < pages.length ? pages[i + 1].s : text.length;
+  if (st) calcRead();
+}
+function lineIndexOf(off) {
+  let lo = 0, hi = allLines.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (allLines[m].o <= off) lo = m; else hi = m - 1; }
+  return lo;
+}
 function findPage(off) {
   let lo = 0, hi = pages.length - 1;
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (pages[mid].s <= off) lo = mid; else hi = mid - 1; }
@@ -256,15 +271,18 @@ function wordHTML(a, b) {
   return `<span class="wd">${html}</span>`;
 }
 
-function pageHTML(i) {
-  const pg = pages[i];
-  let html = '<div class="content">';
-  for (const ln of pg.lines) {
+function linesHTML(lines) {
+  let html = '';
+  for (const ln of lines) {
     if (ln.blank) { html += `<div class="line" data-o="${ln.o}"></div>`; continue; }
     const cls = 'line' + (ln.j && ln.w.length > 1 ? ' j' : '') + (ln.ind ? ' ind' : '') + (ln.h ? ' h' : '');
     html += `<div class="${cls}" data-o="${ln.o}">${ln.w.map(([a, b]) => wordHTML(a, b)).join('')}</div>`;
   }
-  html += '</div>';
+  return html;
+}
+function pageHTML(i) {
+  const pg = pages[i];
+  let html = '<div class="content">' + linesHTML(pg.lines) + '</div>';
   if (st.bms.some(b => b.o >= pg.s && b.o < Math.max(pg.e, pg.s + 1))) html += '<div class="ribbon"></div>';
   html += `<div class="pno">${i + 1}</div>`;
   return html;
@@ -581,7 +599,7 @@ stage.addEventListener('pointerdown', e => {
   if (ptrs.size >= 2) {
     // 두 손가락이 되면 하던 것(넘기기·줄 간격 미리보기·길게 누르기)을 모두 되돌리고 핀치만
     clearTimeout(longTimer);
-    if (g && g.mode === 'space') resetPreview();
+    if (g && g.mode === 'roll') endRoll(false);
     if (flip && !animating) endFlip(false);
     if (g && (g.mode === 'pinch' || g.mode === 'after')) return;
     const [a, b] = [...ptrs.values()];
@@ -616,16 +634,43 @@ window.addEventListener('pointermove', e => {
     clearTimeout(longTimer);
     if (g.hadSel || g.longFired || selRange()) { g.mode = 'none'; return; }
     if (Math.abs(dx) > Math.abs(dy)) { g.mode = startFlip(dx < 0 ? 1 : -1) ? 'flip' : 'none'; }
-    else if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx) * 2) { g.mode = 'space'; g.lh0 = settings.lh; g.y0 = e.clientY; }
+    else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) { g.mode = 'roll'; g.y0 = e.clientY; startRoll(); }
     else return;
   }
   if (g.mode === 'flip') dragFlip(dx);
-  if (g.mode === 'space') {
-    g.lh = clamp(+(g.lh0 + (e.clientY - g.y0) / 260).toFixed(2), 1.2, 3.2);
-    document.documentElement.style.setProperty('--lh', Math.round(settings.fs * g.lh) + 'px');
-    hud(`줄 간격 ${g.lh.toFixed(1)}`);
-  }
+  if (g.mode === 'roll') moveRoll(e.clientY - g.y0);
 });
+
+/* 위아래로 밀기: 지금 쪽 위아래 줄을 이어 붙여 손가락을 따라 움직이고, 놓으면 가까운 줄에서 쪽을 다시 묶는다 */
+let roll = null;
+function startRoll() {
+  const li = pages[cur].li, per = geo.per, from = Math.max(0, li - per), to = Math.min(allLines.length, li + per * 2);
+  const c = $('#top .content');
+  c.innerHTML = `<div class="roll">${linesHTML(allLines.slice(from, to))}</div>`;
+  roll = { li, from, el: c.firstChild, k: 0, minK: -(li - from), maxK: Math.max(0, Math.min(to - li - per, allLines.length - 1 - li)) };
+  roll.el.style.transform = `translateY(${-(li - from) * geo.lineH}px)`;
+  clearSel();
+}
+function moveRoll(dy) {
+  if (!roll) return;
+  const k = clamp(-dy / geo.lineH, roll.minK, roll.maxK);
+  roll.k = k;
+  roll.el.style.transform = `translateY(${(-(roll.li - roll.from) - k) * geo.lineH}px)`;
+}
+function endRoll(commit) {
+  if (!roll) return;
+  const r = roll; roll = null;
+  const k = commit ? Math.round(r.k) : 0;
+  if (!k) { render(); return; }
+  r.el.style.transition = 'transform .12s ease-out';
+  r.el.style.transform = `translateY(${(-(r.li - r.from) - k) * geo.lineH}px)`;
+  setTimeout(() => {
+    const li = clamp(r.li + k, 0, allLines.length - 1);
+    groupPages(li);
+    cur = Math.max(0, pages.findIndex(p => p.li === li));
+    render(); saveState();
+  }, 130);
+}
 
 /* 미리보기(글자 확대·줄 간격)를 지금 설정값으로 되돌림 */
 function resetPreview() {
@@ -653,10 +698,8 @@ function pointerEnd(e) {
     const prog = flip.dir > 0 ? -dx / W : dx / W;
     const fast = flip.dir > 0 ? v < -0.35 : v > 0.35;
     endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast));
-  } else if (g.mode === 'space') {
-    hud(null);
-    if (e.type !== 'pointercancel' && g.lh && g.lh !== settings.lh) { settings.lh = g.lh; saveSettings(); relayout(); }
-    else resetPreview();
+  } else if (g.mode === 'roll') {
+    endRoll(e.type !== 'pointercancel');
   } else if (g.mode === 'pending' && !g.longFired && e.type !== 'pointercancel') {
     onTap(e);
   }
@@ -750,6 +793,7 @@ async function relayout() {
   await ensureFont();
   if (my !== layoutSeq || !book) return;          // 그 사이 다른 바꾸기가 왔으면 그것만
   paginate();
+  groupPages(lineIndexOf(anchor));
   cur = findPage(anchor);
   render();
 }
@@ -786,17 +830,69 @@ async function showLibrary() {
     li.style.setProperty('--c', COLORS[h % COLORS.length]);
     li.innerHTML = `<div class="bk"><b>${esc(m.title)}</b><i style="height:${pct}%"></i><small>${pct}%</small></div>`;
     li.title = `${m.title} · ${pct}% · ${(m.chars / 10000).toFixed(1)}만 자 (길게 누르면 지우기)`;
+    li.dataset.id = m.id;
+    if (picked.has(m.id)) li.classList.add('picked');
     let t = null, longed = false;
-    li.onpointerdown = () => { longed = false; t = setTimeout(async () => {
-      longed = true;
-      if (!confirm(`「${m.title}」을(를) 이 기기에서 지울까요? 북마크도 함께 지워집니다.`)) return;
-      await dbDel('meta', m.id); await dbDel('text', m.id); await dbDel('state', m.id); showLibrary();
-    }, 650); };
+    li.onpointerdown = () => { longed = false; t = setTimeout(() => { longed = true; if (navigator.vibrate) navigator.vibrate(20); togglePick(m.id, true); }, 550); };
     li.onpointerup = li.onpointerleave = li.onpointercancel = () => clearTimeout(t);
     li.oncontextmenu = e => e.preventDefault();
-    li.onclick = () => { if (!longed) openBook(m.id); };
+    li.onclick = () => { if (longed) return; if (picked.size) togglePick(m.id); else openBook(m.id); };
     ul.appendChild(li);
   }
+}
+
+/* 책꽂이에서 길게 누르면 고르기 — 이어서 누르는 책도 함께 골라진다. 위에 공유 · 지우기 */
+const picked = new Set();
+function togglePick(id, on) {
+  if (id != null) { if (on === true) picked.add(id); else if (picked.has(id)) picked.delete(id); else picked.add(id); }
+  document.querySelectorAll('#books .spine').forEach(li => li.classList.toggle('picked', picked.has(li.dataset.id)));
+  const n = picked.size;
+  $('#pickbar').hidden = !n; $('#fab').hidden = !!n;
+  $('#pickCount').textContent = `${n}권 골랐음`;
+}
+function clearPick() { picked.clear(); togglePick(null, false); }
+async function bookFile(id) {
+  const [m, t] = await Promise.all([dbGet('meta', id), dbGet('text', id)]);
+  const body = t.paras.map(p => p.h ? '\n' + p.t + '\n' : '  ' + p.t).join('\n');
+  return new File(['\uFEFF' + body], m.title.replace(/[\\/:*?"<>|]/g, '_') + '.txt', { type: 'text/plain' });
+}
+async function sharePicked() {
+  const files = await Promise.all([...picked].map(bookFile));
+  const url = location.origin + location.pathname;
+  const text = `책 ${files.length}권을 보냅니다. 「책장」에서 열면 책처럼 넘겨 읽을 수 있어요: ${url}`;
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files, title: '책장', text }); clearPick(); } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했습니다'); }
+    return;
+  }
+  // 파일 공유가 안 되는 브라우저: 내려받기 + 주소 복사
+  for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  await copyText(text); toast('파일을 내려받고, 책장 주소를 복사했습니다'); clearPick();
+}
+async function deletePicked() {
+  const n = picked.size;
+  if (!confirm(`책 ${n}권을 이 기기에서 지울까요? 북마크와 읽은 자리도 함께 지워집니다.`)) return;
+  for (const id of picked) { await dbDel('meta', id); await dbDel('text', id); await dbDel('state', id); }
+  clearPick(); showLibrary(); toast(`${n}권 지웠습니다`);
+}
+$('#pickShare').onclick = sharePicked;
+$('#pickDel').onclick = deletePicked;
+$('#pickClose').onclick = clearPick;
+
+/* 다른 앱에서 「공유 → 책장」으로 보낸 파일 받기 (홈 화면에 설치한 안드로이드). 서비스 워커가 받아 둔 것을 꽂는다 */
+async function takeInbox() {
+  if (!('caches' in window)) return;
+  const c = await caches.open('txtbook-inbox'); const keys = await c.keys(); if (!keys.length) return;
+  let n = 0, last = null;
+  for (const k of keys) {
+    try {
+      const r = await c.match(k); const name = decodeURIComponent(r.headers.get('x-name') || 'book.txt');
+      const res = await readAny(new File([await r.blob()], name));
+      last = await saveBook(res.paras, name, res.size, res.title); n++;
+    } catch (e) { toast(e.message); }
+    await c.delete(k);
+  }
+  if (history.replaceState && location.search) history.replaceState(null, '', location.pathname);
+  if (n) { toast(`${n}권 받았습니다`); await showLibrary(); }
 }
 
 async function openBook(id) {
@@ -811,6 +907,7 @@ async function openBook(id) {
   await ensureFont();
   pages = [];
   sizeStage(); paginate();
+  groupPages(lineIndexOf(st.pos));
   cur = findPage(st.pos);
   render();
 }
@@ -1022,6 +1119,13 @@ $('#fontBtn').onclick = () => {
     li.onclick = async () => { $('#fontSheet').hidden = true; if (f.id === settings.font) return; settings.font = f.id; saveSettings(); applyTheme(); toast(`${f.name} 불러오는 중…`); await relayout(); toast(f.name); };
     ul.appendChild(li);
   }
+  const row = document.createElement('li');
+  row.className = 'lhrow';
+  row.innerHTML = `<b>줄 간격</b><input type="range" min="1.2" max="3.2" step="0.1" value="${settings.lh}"><span>${settings.lh.toFixed(1)}</span>`;
+  const rg = row.querySelector('input');
+  rg.oninput = () => { row.querySelector('span').textContent = (+rg.value).toFixed(1); document.documentElement.style.setProperty('--lh', Math.round(settings.fs * rg.value) + 'px'); };
+  rg.onchange = () => { settings.lh = +rg.value; saveSettings(); relayout(); };
+  ul.appendChild(row);
   $('#fontSheet').hidden = false;
   if (document.fonts) FONT_LIST.forEach(f => f.face && document.fonts.load(`16px "${f.face}"`, f.name + '가을 하늘 공활한데 높고 구름 없이'));
 };
@@ -1038,7 +1142,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && st)
   db = await openDB();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
-  showLibrary();
+  await showLibrary();
+  takeInbox();
 })();
 
 window.__txtbook = { importBuffer, openBook, cleanText, decode, readAny, saveBook };

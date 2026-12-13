@@ -37,8 +37,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #books .bk i { position: absolute; left: 0; bottom: 0; width: 3px; background: #e3c88a; opacity: .9; }
 #books .bk small { position: absolute; bottom: 2px; font-size: 9px; opacity: .8; }
 #books .bk:active { transform: translateY(-6px); }
-#fab { position: fixed; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 5; padding: 12px 18px; border-radius: 26px;
-  font-size: 15px; box-shadow: 0 4px 14px #0006; touch-action: none; user-select: none; -webkit-user-select: none; }
+#fab { position: fixed; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 5; width: 56px; height: 56px; padding: 0; border-radius: 50%;
+  font-size: 32px; font-weight: 300; line-height: 56px; text-align: center; box-shadow: 0 4px 14px #0006; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pickbar { z-index: 6; gap: 8px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top)); }
+#pickbar #pickCount { flex: 1; font-weight: 600; }
+#pickbar button:not(.ib) { padding: 8px 14px; border-radius: 8px; background: var(--line); }
+#pickbar #pickDel { color: #c0392b; }
+#books .spine.picked .bk { transform: translateY(-10px); outline: 3px solid var(--accent); outline-offset: 2px; }
+#books .spine.picked .bk::after { content: '✓'; height: 22px; width: 22px; line-height: 22px; left: 50%; right: auto; top: auto; bottom: 24px; transform: translateX(-50%); border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; text-align: center; }
 #fab.drag { opacity: .85; transform: scale(1.06); }
 #library { padding-bottom: 90px; }
 .hint { opacity: .6; font-size: 14px; line-height: 1.6; }
@@ -115,6 +121,10 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 #fonts li { display: flex; flex-direction: column; gap: 2px; padding: 12px 20px; cursor: pointer; }
 #fonts li b { font-size: 16px; }
 #fonts li span { font-size: 14px; opacity: .65; }
+#fonts li.lhrow { flex-direction: row; align-items: center; gap: 12px; cursor: default; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 14px; }
+#fonts li.lhrow input { flex: 1; accent-color: var(--accent); }
+#fonts li.lhrow span { min-width: 28px; text-align: right; font-size: 14px; }
+.roll { will-change: transform; }
 #fonts li.on { background: var(--page); box-shadow: inset 4px 0 var(--accent); }
 #selbar { z-index: 12; justify-content: space-around; }
 #selbar button { padding: 8px 10px; border-radius: 8px; }
