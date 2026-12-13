@@ -15,9 +15,9 @@ const fontOf = id => FONT_LIST.find(f => f.id === id) || FONT_LIST[0];
 const THEMES = ['day', 'paper', 'sepia', 'warm', 'night'];
 const THEME_ICON = { day: '☀', paper: '📄', sepia: '☕', warm: '🕯', night: '🌙' };
 const THEME_NAME = { day: '낮', paper: '종이(킨들)', sepia: '세피아', warm: '어두운 곳 · 따뜻한 조명', night: '밤' };
-const PAD = { x: 22, t: 34, b: 40 };
+const PAD = { l: 20, r: 14, t: 26, b: 30 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게
 const CURVE = 12;      // 제본 쪽으로 처지는 곡선 깊이(px) — 갈매기 날개
-const ROOM = 26;       // 쌓인 종이가 보일 오른쪽·아래·왼쪽 여유
+const ROOM_L = 16, ROOM_R = 15, ROOM_T = 4, ROOM_B = 7;   // 책 둘레: 왼쪽 날개 · 오른쪽 두께 · 위 · 아래 두께만큼
 
 const settings = Object.assign({ theme: 'day', fs: 19, lh: 1.8, font: 'notoserif' },
   JSON.parse(localStorage.getItem('txtbook.settings') || '{}'));
@@ -152,7 +152,7 @@ const cv = document.createElement('canvas').getContext('2d');
 
 function paginate() {
   const stage = $('#stage');
-  const W = stage.clientWidth - PAD.x * 2, H = stage.clientHeight - PAD.t - PAD.b;
+  const W = stage.clientWidth - PAD.l - PAD.r, H = stage.clientHeight - PAD.t - PAD.b;
   const fs = settings.fs, lineH = Math.round(fs * settings.lh);
   const per = Math.max(3, Math.floor(H / lineH));
   const family = fontOf(settings.font).css;
@@ -222,7 +222,7 @@ function paginate() {
   const root = document.documentElement.style;
   root.setProperty('--fs', fs + 'px'); root.setProperty('--lh', lineH + 'px');
   root.setProperty('--sp', sp.toFixed(2) + 'px'); root.setProperty('--font', family);
-  root.setProperty('--px', PAD.x + 'px'); root.setProperty('--pt', PAD.t + 'px'); root.setProperty('--pb', PAD.b + 'px');
+  root.setProperty('--pl', PAD.l + 'px'); root.setProperty('--pr', PAD.r + 'px'); root.setProperty('--pt', PAD.t + 'px'); root.setProperty('--pb', PAD.b + 'px');
   calcRead();
 }
 
@@ -327,7 +327,7 @@ function drawEdges() {
   const css = getComputedStyle(document.body);
   const col = { paper: css.getPropertyValue('--edge').trim(), line: css.getPropertyValue('--edgeLine').trim(),
                 read: css.getPropertyValue('--edgeRead').trim(), page: css.getPropertyValue('--page').trim() };
-  const max = clamp(n / 12, 4, ROOM - 6);
+  const max = clamp(n / 12, 4, ROOM_R - 2);
   const right = n > 1 ? Math.round(max * (n - 1 - cur) / (n - 1)) : 0;
   const left = n > 1 ? Math.round(max * cur / (n - 1)) : 0;
   const fill = (pts, color, stroke = true) => {
@@ -706,12 +706,12 @@ function applyTheme() {
 
 function sizeStage() {
   const bk = $('#book'), sg = $('#stage');
-  const w = Math.min(window.innerWidth - ROOM * 2, 760);
-  bk.style.width = (w + ROOM * 2) + 'px';
-  sg.style.left = ROOM + 'px'; sg.style.top = '12px';
+  const w = Math.min(window.innerWidth - ROOM_L - ROOM_R, 760);
+  bk.style.width = (w + ROOM_L + ROOM_R) + 'px';
+  sg.style.left = ROOM_L + 'px'; sg.style.top = ROOM_T + 'px';
   sg.style.width = w + 'px';
   sg.style.perspective = Math.round(w * 4) + 'px';   // 쪽 너비에 맞춰 원근 — 넓은 화면에서도 종이 한 장 두께로
-  sg.style.height = (bk.clientHeight - 24) + 'px';   // 위아래 여백 같게
+  sg.style.height = (bk.clientHeight - ROOM_T - ROOM_B) + 'px';
   clipPages();
 }
 
@@ -755,17 +755,27 @@ async function showLibrary() {
   metas.sort((a, b) => ((sMap.get(b.id)?.opened || b.added) - (sMap.get(a.id)?.opened || a.added)));
   const ul = $('#books'); ul.innerHTML = '';
   $('#empty').hidden = metas.length > 0;
+  // 책꽂이: 책등이 선반에 꽂힌다. 두께 = 글 양, 높이·색은 책마다 고정, 아래 띠 = 읽은 만큼
+  const COLORS = ['#7a2e2e', '#2f4a6b', '#3f5e3a', '#6b4f2a', '#4a3a6b', '#2d5a5a', '#8a5a2b', '#5a2f4a', '#3b3b3b', '#6b2f2f'];
   for (const m of metas) {
     const s = sMap.get(m.id), pct = s && m.chars ? Math.round(s.pos / m.chars * 100) : 0;
+    const h = [...m.id].reduce((x, ch) => (x * 33 + ch.charCodeAt(0)) >>> 0, 5);
     const li = document.createElement('li');
-    li.innerHTML = `<div class="t"><b>${esc(m.title)}</b><small>${pct}% · ${(m.chars / 10000).toFixed(1)}만 자</small><div class="prog"><i style="width:${pct}%"></i></div></div><button class="ib del" aria-label="지우기">✕</button>`;
-    li.onclick = async e => {
-      if (e.target.closest('.del')) {
-        if (!confirm(`「${m.title}」을(를) 이 기기에서 지울까요? 북마크도 함께 지워집니다.`)) return;
-        await dbDel('meta', m.id); await dbDel('text', m.id); await dbDel('state', m.id); showLibrary(); return;
-      }
-      openBook(m.id);
-    };
+    li.className = 'spine';
+    li.style.setProperty('--w', clamp(Math.round(m.chars / 6000), 30, 62) + 'px');
+    li.style.setProperty('--h', (150 + h % 34) + 'px');
+    li.style.setProperty('--c', COLORS[h % COLORS.length]);
+    li.innerHTML = `<div class="bk"><b>${esc(m.title)}</b><i style="height:${pct}%"></i><small>${pct}%</small></div>`;
+    li.title = `${m.title} · ${pct}% · ${(m.chars / 10000).toFixed(1)}만 자 (길게 누르면 지우기)`;
+    let t = null, longed = false;
+    li.onpointerdown = () => { longed = false; t = setTimeout(async () => {
+      longed = true;
+      if (!confirm(`「${m.title}」을(를) 이 기기에서 지울까요? 북마크도 함께 지워집니다.`)) return;
+      await dbDel('meta', m.id); await dbDel('text', m.id); await dbDel('state', m.id); showLibrary();
+    }, 650); };
+    li.onpointerup = li.onpointerleave = li.onpointercancel = () => clearTimeout(t);
+    li.oncontextmenu = e => e.preventDefault();
+    li.onclick = () => { if (!longed) openBook(m.id); };
     ul.appendChild(li);
   }
 }
