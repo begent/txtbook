@@ -1,0 +1,16 @@
+{
+  "name": "책장",
+  "short_name": "책장",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e9e3d6",
+  "theme_color": "#e9e3d6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "text/plain": [".txt"] } }
+  ]
+}
