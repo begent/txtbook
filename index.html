@@ -17,10 +17,11 @@
 
 <!-- 서재 -->
 <section id="library">
-  <header><h1>책장</h1><button id="openFile" class="btn">txt 열기</button></header>
+  <header><h1>책장</h1></header>
   <ul id="books"></ul>
-  <p id="empty" class="hint">폰에 있는 txt 파일을 열면 여기에 쌓입니다. 책과 읽은 위치는 이 폰 안에 저장됩니다.</p>
-  <input type="file" id="file" accept=".txt,text/plain" hidden>
+  <p id="empty" class="hint">아래 「파일 찾기」로 txt · PDF · EPUB · 워드(docx) 파일을 열면 여기에 꽂힙니다. 책과 읽은 위치는 이 폰 안에만 저장됩니다.</p>
+  <button id="fab" class="btn">📂 파일 찾기</button>
+  <input type="file" id="file" accept=".txt,.md,.text,.csv,.log,.pdf,.epub,.docx,.html,.htm,.xhtml,text/plain,application/pdf,application/epub+zip" hidden>
 </section>
 
 <!-- 리더 -->
@@ -33,8 +34,9 @@
     </div>
   </div>
 
+  <div id="grab" aria-label="메뉴 내리기"><i></i><i></i></div>
   <div id="bar" class="bar top">
-    <button id="toLib" class="ib" aria-label="서재">‹</button>
+    <button id="toLib" class="ib" aria-label="책꽂이로">‹ 책꽂이</button>
     <input type="range" id="slider" min="1" max="1" value="1" aria-label="쪽 이동">
     <span id="pos"></span>
     <button id="fontBtn" class="ib" aria-label="글꼴">가</button>

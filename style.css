@@ -37,6 +37,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #books .bk i { position: absolute; left: 0; bottom: 0; width: 3px; background: #e3c88a; opacity: .9; }
 #books .bk small { position: absolute; bottom: 2px; font-size: 9px; opacity: .8; }
 #books .bk:active { transform: translateY(-6px); }
+#fab { position: fixed; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 5; padding: 12px 18px; border-radius: 26px;
+  font-size: 15px; box-shadow: 0 4px 14px #0006; touch-action: none; user-select: none; -webkit-user-select: none; }
+#fab.drag { opacity: .85; transform: scale(1.06); }
+#library { padding-bottom: 90px; }
 .hint { opacity: .6; font-size: 14px; line-height: 1.6; }
 
 /* 리더 */
@@ -89,9 +93,14 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 .bar.bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }
 #reader:not(.ui) #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
 /* 위 막대: 한 줄, 낮게 */
-#bar { gap: 2px; padding: 2px 6px; padding-top: calc(2px + env(safe-area-inset-top)); }
-#bar .ib { min-width: 32px; height: 32px; font-size: 15px; }
-#bar #toLib { font-size: 22px; }
+#bar { gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); }
+#bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
+#bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
+/* 위 가운데 손잡이 */
+#grab { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 9; width: 64px; height: 22px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; touch-action: none; cursor: pointer; }
+#grab i { display: block; width: 26px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; }
+#reader.ui #grab { opacity: 0; pointer-events: none; }
 #slider { flex: 1; min-width: 60px; margin: 0 6px; height: 20px; background: none; -webkit-appearance: none; appearance: none; }
 #slider::-webkit-slider-runnable-track { height: 2px; background: var(--line); border-radius: 1px; }
 #slider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border-radius: 50%; background: var(--accent); border: 0; }

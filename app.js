@@ -578,15 +578,18 @@ const stage = $('#stage');
 stage.addEventListener('pointerdown', e => {
   if (animating) return;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (ptrs.size === 2) {
+  if (ptrs.size >= 2) {
+    // 두 손가락이 되면 하던 것(넘기기·줄 간격 미리보기·길게 누르기)을 모두 되돌리고 핀치만
     clearTimeout(longTimer);
-    if (flip) { endFlip(false); }
+    if (g && g.mode === 'space') resetPreview();
+    if (flip && !animating) endFlip(false);
+    if (g && (g.mode === 'pinch' || g.mode === 'after')) return;
     const [a, b] = [...ptrs.values()];
-    g = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), scale: 1 };
+    g = { mode: 'pinch', d0: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), scale: 1 };
     clearSel();
     return;
   }
-  if (ptrs.size > 2) return;
+  if (g && g.mode === 'after') return;          // 핀치 뒤 남은 손가락은 다 뗄 때까지 무시
   g = { mode: 'pending', x0: e.clientX, y0: e.clientY, t0: performance.now(), target: e.target,
         hadSel: !!selRange(), hist: [[performance.now(), e.clientX]] };
   clearTimeout(longTimer);
@@ -597,10 +600,11 @@ stage.addEventListener('contextmenu', e => { if (!e.target.closest('.wd')) e.pre
 window.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId) || !g) return;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (g.mode === 'after') return;
   if (g.mode === 'pinch') {
     if (ptrs.size < 2) return;
     const [a, b] = [...ptrs.values()];
-    g.scale = clamp(Math.hypot(a.x - b.x, a.y - b.y) / g.d0, 12 / settings.fs, 40 / settings.fs);
+    g.scale = clamp(Math.pow(Math.hypot(a.x - b.x, a.y - b.y) / g.d0, 0.6), 12 / settings.fs, 40 / settings.fs);
     $('#top .content').style.transform = `scale(${g.scale})`;
     hud(`글자 ${Math.round(settings.fs * g.scale)}`);
     return;
@@ -612,26 +616,33 @@ window.addEventListener('pointermove', e => {
     clearTimeout(longTimer);
     if (g.hadSel || g.longFired || selRange()) { g.mode = 'none'; return; }
     if (Math.abs(dx) > Math.abs(dy)) { g.mode = startFlip(dx < 0 ? 1 : -1) ? 'flip' : 'none'; }
-    else { g.mode = 'space'; g.lh0 = settings.lh; }
+    else if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx) * 2) { g.mode = 'space'; g.lh0 = settings.lh; g.y0 = e.clientY; }
+    else return;
   }
   if (g.mode === 'flip') dragFlip(dx);
   if (g.mode === 'space') {
-    g.lh = clamp(+(g.lh0 + dy / 260).toFixed(2), 1.2, 3.2);
+    g.lh = clamp(+(g.lh0 + (e.clientY - g.y0) / 260).toFixed(2), 1.2, 3.2);
     document.documentElement.style.setProperty('--lh', Math.round(settings.fs * g.lh) + 'px');
     hud(`줄 간격 ${g.lh.toFixed(1)}`);
   }
 });
 
+/* 미리보기(글자 확대·줄 간격)를 지금 설정값으로 되돌림 */
+function resetPreview() {
+  const c = $('#top .content'); if (c) c.style.transform = '';
+  if (geo) document.documentElement.style.setProperty('--lh', geo.lineH + 'px');
+}
 function pointerEnd(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (!g) return;
   clearTimeout(longTimer);
+  if (g.mode === 'after') { if (!ptrs.size) g = null; return; }
   if (g.mode === 'pinch') {
-    if (ptrs.size) return;
     const fs = clamp(Math.round(settings.fs * g.scale), 12, 40);
-    g = null; hud(null);
-    if (fs !== settings.fs) { settings.fs = fs; saveSettings(); relayout(); } else $('#top .content').style.transform = '';
+    g = ptrs.size ? { mode: 'after' } : null; hud(null);
+    resetPreview();
+    if (fs !== settings.fs) { settings.fs = fs; saveSettings(); relayout(); hudFlash(`글자 ${fs}`); }
     return;
   }
   const dx = e.clientX - g.x0;
@@ -643,8 +654,9 @@ function pointerEnd(e) {
     const fast = flip.dir > 0 ? v < -0.35 : v > 0.35;
     endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast));
   } else if (g.mode === 'space') {
-    if (e.type !== 'pointercancel' && g.lh && g.lh !== settings.lh) { settings.lh = g.lh; saveSettings(); }
-    hud(null); relayout();
+    hud(null);
+    if (e.type !== 'pointercancel' && g.lh && g.lh !== settings.lh) { settings.lh = g.lh; saveSettings(); relayout(); }
+    else resetPreview();
   } else if (g.mode === 'pending' && !g.longFired && e.type !== 'pointercancel') {
     onTap(e);
   }
@@ -662,7 +674,7 @@ function onTap(e) {
     return;
   }
   lastTap = { t: now, x: e.clientX, y: e.clientY };
-  tapTimer = setTimeout(() => { lastTap = null; $('#reader').classList.toggle('ui'); }, 300);
+  tapTimer = setTimeout(() => { lastTap = null; showUI(!$('#reader').classList.contains('ui')); }, 300);
 }
 
 function onLong() {
@@ -716,20 +728,27 @@ function sizeStage() {
 }
 
 /* 고른 웹 글꼴을 이 책에 쓰인 글자만큼 받아 둔 뒤 잰다 (안 받으면 쪽이 어긋남) */
-async function ensureFont() {
+let fontJob = { key: '', p: null };
+function ensureFont() {
   const f = fontOf(settings.font);
-  if (!f.face || !document.fonts) return;
+  if (!f.face || !document.fonts) return Promise.resolve();
+  const key = f.id + '|' + (book && book.id);
+  if (fontJob.key === key) return fontJob.p;       // 같은 글꼴·책이면 받던(받은) 것을 그대로 — 크기와 상관없음
   const chars = [...new Set(text)].join('');
   const job = Promise.all([document.fonts.load(`${settings.fs}px "${f.face}"`, chars), document.fonts.load(`700 ${settings.fs}px "${f.face}"`, chars)]);
-  await Promise.race([job, new Promise(r => setTimeout(r, 6000))]).catch(() => {});
+  fontJob = { key, p: Promise.race([job, new Promise(r => setTimeout(r, 6000))]).catch(() => {}) };
+  return fontJob.p;
 }
 
+let layoutSeq = 0;
 async function relayout() {
   if (!book) return;
+  const my = ++layoutSeq;
   const anchor = pages.length ? pages[cur].s : st.pos;
-  $('#top .content') && ($('#top .content').style.transform = '');
+  resetPreview();
   sizeStage();
   await ensureFont();
+  if (my !== layoutSeq || !book) return;          // 그 사이 다른 바꾸기가 왔으면 그것만
   paginate();
   cur = findPage(anchor);
   render();
@@ -781,6 +800,7 @@ async function showLibrary() {
 }
 
 async function openBook(id) {
+  if (!(history.state && history.state.book)) history.pushState({ book: id }, '');
   const [m, t, s] = await Promise.all([dbGet('meta', id), dbGet('text', id), dbGet('state', id)]);
   book = { id, title: m.title, paras: t.paras };
   st = Object.assign({ id, pos: 0, read: [], bms: [], hls: [], opened: Date.now() }, s || {});
@@ -795,27 +815,198 @@ async function openBook(id) {
   render();
 }
 
-async function importBuffer(buf, name) {
-  const raw = decode(buf);
-  const paras = cleanText(raw);
-  const title = name.replace(/\.txt$/i, '').trim() || '제목 없음';
+/* ───────── 파일 → 문단 ─────────
+   txt 는 강제 줄바꿈을 다시 잇고, 나머지는 글만 뽑아 같은 책 화면으로 읽는다.
+   그림·표·쪽 모양은 버린다. 스캔한 PDF(글자 없는 그림)는 못 읽는다. */
+const LIB = {
+  pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs',
+  pdfWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs',
+  pdfCmaps: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/cmaps/',
+  zip: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
+};
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('라이브러리를 못 받았습니다 (인터넷 확인)')); document.head.appendChild(el); });
+}
+async function zipOf(buf) { if (!window.JSZip) await loadScript(LIB.zip); return window.JSZip.loadAsync(buf); }
+const blocksToParas = blocks => blocks
+  .map(b => ({ t: tidy(b.t.replace(/\s+/g, ' ')), h: !!b.h }))
+  .filter(p => p.t)
+  .map(p => ({ t: p.t, h: p.h || (p.t.length <= 20 && !/[.!?,”"'」』>)\]…]$/.test(p.t)) }));
+
+// HTML · EPUB 장: 글이 든 가장 안쪽 덩어리마다 한 문단, 제목 태그는 제목
+const BLOCK = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,dd,dt,td,th,div,section,article';
+function htmlBlocks(doc) {
+  const out = [];
+  doc.querySelectorAll('script,style,nav').forEach(e => e.remove());
+  for (const el of doc.querySelectorAll(BLOCK)) {
+    if (el.querySelector(BLOCK)) {                       // 안에 덩어리가 또 있으면 바깥 글만
+      const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
+      if (own) out.push({ t: own });
+      continue;
+    }
+    const t = el.textContent.trim(); if (t) out.push({ t, h: /^H\d$/.test(el.tagName) });
+  }
+  return out;
+}
+function parseMarkup(text, type = 'text/html') {
+  let d = new DOMParser().parseFromString(text, type);
+  if (d.querySelector('parsererror')) d = new DOMParser().parseFromString(text, 'text/html');
+  return d;
+}
+
+async function readEpub(buf) {
+  const zip = await zipOf(buf);
+  const cont = parseMarkup(await zip.file('META-INF/container.xml').async('string'), 'application/xml');
+  const opfPath = cont.querySelector('rootfile').getAttribute('full-path');
+  const base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+  const opf = parseMarkup(await zip.file(opfPath).async('string'), 'application/xml');
+  const items = new Map([...opf.querySelectorAll('manifest > item')].map(i => [i.getAttribute('id'), i.getAttribute('href')]));
+  const title = opf.querySelector('metadata title, title')?.textContent.trim();
+  const blocks = [];
+  for (const ref of opf.querySelectorAll('spine > itemref')) {
+    const href = items.get(ref.getAttribute('idref')); if (!href) continue;
+    const f = zip.file(decodeURIComponent(base + href)); if (!f) continue;
+    blocks.push(...htmlBlocks(parseMarkup(await f.async('string'), 'application/xhtml+xml')));
+  }
+  return { paras: blocksToParas(blocks), title };
+}
+
+async function readDocx(buf) {
+  const zip = await zipOf(buf);
+  const doc = parseMarkup(await zip.file('word/document.xml').async('string'), 'application/xml');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const blocks = [];
+  for (const p of doc.getElementsByTagNameNS(W, 'p')) {
+    let t = '';
+    for (const n of p.getElementsByTagNameNS(W, '*')) {
+      if (n.localName === 't') t += n.textContent;
+      else if (n.localName === 'tab') t += ' ';
+      else if (n.localName === 'br') t += '\n';
+    }
+    const style = p.getElementsByTagNameNS(W, 'pStyle')[0]?.getAttributeNS(W, 'val') || '';
+    t.split('\n').forEach(x => blocks.push({ t: x, h: /heading|title|제목/i.test(style) }));
+  }
+  return { paras: blocksToParas(blocks) };
+}
+
+async function readPdf(buf) {
+  const pdfjs = await import(LIB.pdf);
+  pdfjs.GlobalWorkerOptions.workerSrc = LIB.pdfWorker;
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf), cMapUrl: LIB.pdfCmaps, cMapPacked: true }).promise;
+  const blocks = []; let cur = null, chars = 0;
+  for (let n = 1; n <= pdf.numPages; n++) {
+    if (n % 10 === 1) toast(`PDF 읽는 중… ${n} / ${pdf.numPages}`);
+    const page = await pdf.getPage(n);
+    const tc = await page.getTextContent();
+    // 같은 높이의 글 조각을 한 줄로
+    const lines = [];
+    for (const it of tc.items) {
+      if (!it.str) continue;
+      const x = it.transform[4], y = it.transform[5], size = Math.hypot(it.transform[2], it.transform[3]) || 10;
+      let ln = lines.find(l => Math.abs(l.y - y) < size * 0.4);
+      if (!ln) { ln = { y, x, size, parts: [] }; lines.push(ln); }
+      ln.parts.push({ x, s: it.str, w: it.width }); ln.x = Math.min(ln.x, x);
+    }
+    lines.sort((a, b) => b.y - a.y);
+    lines.forEach(l => { l.parts.sort((a, b) => a.x - b.x); let t = '', end = null;
+      for (const p of l.parts) { if (end !== null && p.x - end > l.size * 0.25 && !/\s$/.test(t)) t += ' '; t += p.s; end = p.x + p.w; }
+      l.t = t.trim(); });
+    const body = lines.filter(l => l.t && !/^[-–—\s]*\d+[-–—\s]*$/.test(l.t));   // 쪽 번호 버림
+    const left = Math.min(...body.map(l => l.x));
+    const gaps = body.slice(1).map((l, i) => body[i].y - l.y).filter(g => g > 0).sort((a, b) => a - b);
+    const gap = gaps.length ? gaps[gaps.length >> 1] : 14;
+    body.forEach((l, i) => {
+      chars += l.t.length;
+      const prev = body[i - 1];
+      const newPara = !cur || (prev && prev.y - l.y > gap * 1.45) || l.x - left > l.size * 0.8 || l.size > (prev?.size || l.size) * 1.15;
+      if (newPara) { cur = { t: l.t, h: prev && l.size > prev.size * 1.15 }; blocks.push(cur); }
+      else cur.t += ' ' + l.t;
+    });
+  }
+  if (chars < 20) throw new Error('글자가 없는 PDF 입니다 (스캔한 그림 PDF 는 읽을 수 없음)');
+  return { paras: blocksToParas(blocks) };
+}
+
+async function readAny(f) {
+  const ext = (f.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
+  const buf = await f.arrayBuffer();
+  let r;
+  if (ext === 'pdf') r = await readPdf(buf);
+  else if (ext === 'epub') r = await readEpub(buf);
+  else if (ext === 'docx') r = await readDocx(buf);
+  else if (ext === 'html' || ext === 'htm' || ext === 'xhtml') r = { paras: blocksToParas(htmlBlocks(parseMarkup(decode(buf)))) };
+  else if (['hwp', 'hwpx', 'doc', 'ppt', 'pptx', 'xls', 'xlsx'].includes(ext)) throw new Error(`.${ext} 는 아직 못 읽습니다 — PDF 나 txt 로 저장해서 열어 주세요`);
+  else r = { paras: cleanText(decode(buf)) };                        // txt · md · 그 밖의 글 파일
+  if (!r.paras.length) throw new Error('읽을 글이 없습니다');
+  return { ...r, size: buf.byteLength };
+}
+
+async function saveBook(paras, name, size, title) {
+  title = (title || name.replace(/\.[^.]+$/, '')).trim() || '제목 없음';
   const chars = paras.reduce((n, p) => n + p.t.length + 1, 0);
-  const id = 'b' + Array.from(title + '|' + buf.byteLength).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  const key = name.replace(/\.txt$/i, '');               // 예전 txt 책과 같은 id
+  const id = 'b' + Array.from(key + '|' + size).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
   const old = await dbGet('meta', id);
   await dbPut('meta', { id, title, chars, added: old ? old.added : Date.now() });
   await dbPut('text', { id, paras });
   return id;
 }
+// 예전 txt 호출 그대로 (책 id 가 같게 유지)
+async function importBuffer(buf, name) { return saveBook(cleanText(decode(buf)), name, buf.byteLength); }
 
-$('#openFile').onclick = () => $('#file').click();
+/* 파일 찾기: 떠 있는 버튼 — 끌면 옮겨지고(자리 기억), 누르면 파일 고르기 */
+(() => {
+  const fab = $('#fab');
+  const pos = JSON.parse(localStorage.getItem('txtbook.fab') || 'null');
+  const place = (x, y) => {
+    x = clamp(x, 6, innerWidth - fab.offsetWidth - 6); y = clamp(y, 6, innerHeight - fab.offsetHeight - 6);
+    fab.style.left = x + 'px'; fab.style.top = y + 'px'; fab.style.right = 'auto'; fab.style.bottom = 'auto';
+    return { x, y };
+  };
+  if (pos) requestAnimationFrame(() => place(pos.x, pos.y));
+  let d = null;
+  fab.addEventListener('pointerdown', e => { const r = fab.getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false }; try { fab.setPointerCapture(e.pointerId); } catch { } });
+  fab.addEventListener('pointermove', e => {
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8) return;
+    d.moved = true; fab.classList.add('drag');
+    d.p = place(e.clientX - d.dx, e.clientY - d.dy);
+  });
+  fab.addEventListener('pointerup', () => {
+    if (!d) return;
+    fab.classList.remove('drag');
+    if (d.moved) localStorage.setItem('txtbook.fab', JSON.stringify(d.p)); else $('#file').click();
+    d = null;
+  });
+  fab.addEventListener('pointercancel', () => { d = null; fab.classList.remove('drag'); });
+  addEventListener('resize', () => { const r = fab.getBoundingClientRect(); if (fab.style.left) place(r.left, r.top); });
+})();
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  toast('정리하는 중…');
-  const id = await importBuffer(await f.arrayBuffer(), f.name);
-  openBook(id);
+  toast('글을 뽑는 중…');
+  try {
+    const r = await readAny(f);
+    const id = await saveBook(r.paras, f.name, r.size, r.title);
+    openBook(id);
+  } catch (err) { console.error(err); toast(err.message || '열 수 없는 파일입니다'); }
 };
-$('#toLib').onclick = () => showLibrary();
+$('#toLib').onclick = () => history.state && history.state.book ? history.back() : showLibrary();
+function showUI(on) { $('#reader').classList.toggle('ui', on); }
+/* 위 가운데 손잡이(가로줄 둘): 누르거나 아래로 끌면 위 메뉴가 내려온다 */
+(() => {
+  const gr = $('#grab'); let y0 = null;
+  gr.addEventListener('pointerdown', e => { y0 = e.clientY; e.stopPropagation(); });
+  gr.addEventListener('pointermove', e => { if (y0 !== null && e.clientY - y0 > 12) { showUI(true); y0 = null; } });
+  gr.addEventListener('pointerup', () => { if (y0 !== null) showUI(true); y0 = null; });
+  // 위 메뉴를 위로 밀면 다시 숨김
+  const bar = $('#bar'); let by = null;
+  bar.addEventListener('pointerdown', e => { if (e.target === bar) by = e.clientY; });
+  bar.addEventListener('pointermove', e => { if (by !== null && by - e.clientY > 12) { showUI(false); by = null; } });
+  bar.addEventListener('pointerup', () => { by = null; });
+})();
+/* 폰의 뒤로 키 = 책꽂이로 */
+addEventListener('popstate', () => { if (book) showLibrary(); });
 $('#bmBtn').onclick = () => openPanel();
 $('#closePanel').onclick = () => closePanel();
 $('#themeBtn').onclick = () => {
@@ -850,4 +1041,4 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && st)
   showLibrary();
 })();
 
-window.__txtbook = { importBuffer, openBook, cleanText, decode };
+window.__txtbook = { importBuffer, openBook, cleanText, decode, readAny, saveBook };
