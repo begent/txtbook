@@ -16,8 +16,8 @@ const THEMES = ['day', 'paper', 'sepia', 'warm', 'night'];
 const THEME_ICON = { day: '☀', paper: '📄', sepia: '☕', warm: '🕯', night: '🌙' };
 const THEME_NAME = { day: '낮', paper: '종이(킨들)', sepia: '세피아', warm: '어두운 곳 · 따뜻한 조명', night: '밤' };
 const PAD = { l: 16, r: 12, t: 22, b: 26 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게
-const CURVE = 6;       // 제본 쪽으로 처지는 곡선 깊이(px) — 살짝만
-const ROOM_L = 5, ROOM_R = 4, ROOM_T = 3, ROOM_B = 4;     // 책 둘레: 왼쪽 제본 · 오른쪽 두께는 얇은 선만
+const CURVE = 0;       // 위아래 가장자리는 곧게 (네 귀퉁이 모두 똑같이)
+const ROOM_L = 5, ROOM_R = 4, ROOM_T = 0, ROOM_B = 0;     // 책 둘레: 왼쪽 제본 · 오른쪽 두께는 얇은 선만
 
 const settings = Object.assign({ theme: 'day', fs: 19, lh: 1.8, font: 'notoserif' },
   JSON.parse(localStorage.getItem('txtbook.settings') || '{}'));
@@ -329,10 +329,10 @@ function wing(W, H, ox, oy, side = 1, t = 0) {
   const pts = [], N = 24;
   const X = u => ox + side * (u * W + t * 0.8 * u * u);
   // 왼쪽 날개는 멀어져 보이게 바깥 끝으로 갈수록 위아래를 줄인다
-  const sh = u => side < 0 ? 10 * u : 0;
+  const sh = () => 0;
   // 두께는 주로 바깥 옆면으로 — 아래로 많이 벌리면 책이 기울어 보인다
-  for (let i = 0; i <= N; i++) { const u = i / N; pts.push([X(u), oy + dip(u) + sh(u) + t * 0.06 * u]); }
-  for (let i = N; i >= 0; i--) { const u = i / N; pts.push([X(u), oy + H - dip(u) - sh(u) + t * 0.18 * Math.pow(u, 1.5)]); }
+  for (let i = 0; i <= N; i++) { const u = i / N; pts.push([X(u), oy + dip(u) + sh(u)]); }
+  for (let i = N; i >= 0; i--) { const u = i / N; pts.push([X(u), oy + H - dip(u) - sh(u)]); }
   return pts;
 }
 const polyCSS = pts => 'polygon(' + pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',') + ')';
