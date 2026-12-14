@@ -48,15 +48,21 @@
     <button id="fontBtn" class="ib" aria-label="글꼴">가</button>
     <button id="themeBtn" class="ib" aria-label="테마">☀</button>
     <button id="bmBtn" class="ib" aria-label="북마크">🔖</button>
+    <button id="statBtn" class="ib" aria-label="통계">📊</button>
   </div>
 
-  <div id="selbar" class="bar top" hidden>
+  <div id="selbar" class="pop" hidden>
     <button data-act="copy">복사</button>
     <button data-act="upto">여기까지</button>
     <button data-act="bookmark">북마크</button>
     <button data-act="highlight">형광펜</button>
     <button data-act="share">공유</button>
     <button data-act="close" class="ib">✕</button>
+  </div>
+
+  <div id="stats" hidden>
+    <div class="phead"><b>📊 읽기 통계</b><button id="closeStats" class="ib">✕</button></div>
+    <div id="statsBody"></div>
   </div>
 
   <div id="panel" hidden>
@@ -66,7 +72,7 @@
 
   <div id="fontSheet" hidden><ul id="fonts"></ul></div>
 
-  <div id="lpmenu" hidden><button data-act="upto">📍 여기까지</button><button data-act="bm">🔖 북마크</button></div>
+  <div id="lpmenu" class="pop" hidden><button data-act="upto">📍 여기까지</button><button data-act="bm">🔖 북마크</button></div>
   <div id="hud" hidden></div>
 </section>
 

@@ -284,7 +284,8 @@ function linesHTML(lines) {
     const nx = lines.slice(i + 1).find(l => !l.blank);
     const isUp = up >= ln.o && (nx ? up < nx.o : up <= (ln.w.length ? ln.w[ln.w.length - 1][1] : ln.o));
     const cls = 'line' + (ln.j && ln.w.length > 1 ? ' j' : '') + (ln.ind ? ' ind' : '') + (ln.h ? ' h' : '') + (isUp ? ' upto' : '');
-    html += `<div class="${cls}" data-o="${ln.o}">${ln.w.map(([a, b]) => wordHTML(a, b)).join('')}</div>`;
+    const upAttr = isUp ? ` data-up="여기까지 · ${st.uptoAt ? when(st.uptoAt) : ''}"` : '';
+    html += `<div class="${cls}"${upAttr} data-o="${ln.o}">${ln.w.map(([a, b]) => wordHTML(a, b)).join('')}</div>`;
   }
   return html;
 }
@@ -304,7 +305,28 @@ function renderInto(leaf, i) {
   el.dataset.i = i;
 }
 
+const dayKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+let view = null;
+function viewTick(next) {
+  const now = performance.now();
+  if (view && st && pages[view.page]) {
+    const el = Math.min(now - view.t, 180000);
+    if (el > 1500) {
+      const d = new Date(), k = dayKey(d);
+      st.days = st.days || {};
+      const day = st.days[k] || (st.days[k] = { ms: 0, pg: 0, ch: 0, h: Array(24).fill(0) });
+      day.ms += el; day.h[d.getHours()] += el;
+      if (next === view.page + 1) {                                  // 앞으로 넘긴 쪽 = 읽은 쪽
+        const pg = pages[view.page], ch = pg.e - pg.s;
+        day.pg++; day.ch += ch;
+        if (el >= 3000) { st.speed = st.speed || { ch: 0, ms: 0 }; st.speed.ch += ch; st.speed.ms += el; }
+      }
+    }
+  }
+  view = next == null ? null : { page: next, t: now };
+}
 function render() {
+  if (!view || view.page !== cur) viewTick(cur);
   renderInto($('#top'), cur);
   dropStrips();
   setAngle(0);
@@ -506,7 +528,7 @@ function openPanel() {
     const { p, li } = lineOf(it.o);
     const li_ = document.createElement('li'); if (it.k === 'hl') li_.className = 'hlx';
     const body = it.k === 'hl' ? text.slice(it.ref.s, Math.min(it.ref.e, it.ref.s + 120)) : snippet(it.o);
-    li_.innerHTML = `<span class="k">${{ bm: '🔖', hl: '🖍', up: '📍' }[it.k]}</span><div class="t"><small>${it.k === 'up' ? '여기까지 읽음 · ' : ''}${p + 1}쪽 · ${li + 1}번째 줄</small><span>${esc(body)}</span></div><button class="del ib" aria-label="지우기">✕</button>`;
+    li_.innerHTML = `<span class="k">${{ bm: '🔖', hl: '🖍', up: '📍' }[it.k]}</span><div class="t"><small>${it.k === 'up' ? `여기까지 읽음 · ${st.uptoAt ? when(st.uptoAt) + ' · ' : ''}` : ''}${p + 1}쪽 · ${li + 1}번째 줄</small><span>${esc(body)}</span></div><button class="del ib" aria-label="지우기">✕</button>`;
     li_.onclick = e => {
       if (e.target.closest('.del')) {
         if (it.k === 'up') st.upto = null; else if (it.k === 'bm') st.bms.splice(st.bms.indexOf(it.ref), 1); else st.hls.splice(st.hls.indexOf(it.ref), 1);
@@ -552,7 +574,12 @@ function clearSel() { const s = getSelection(); if (s && !s.isCollapsed) s.remov
 let selTimer;
 document.addEventListener('selectionchange', () => {
   clearTimeout(selTimer);
-  selTimer = setTimeout(() => { $('#selbar').hidden = !selRange(); }, 120);
+  selTimer = setTimeout(() => {
+    const r = selRange(), bar = $('#selbar');
+    if (!r) { bar.hidden = true; return; }
+    const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+    if (bar.hidden) popAt(bar, rect.left + rect.width / 2, rect.top);
+  }, 120);
 });
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); }
@@ -719,20 +746,35 @@ function onLong() {
   openLpMenu(off, g.x0, g.y0);
 }
 /* 빈 곳 길게 누르기 메뉴: 여기까지 / 북마크 */
+/* 누른 자리 바로 위에 살짝 떠오르는 작은 메뉴 (위가 좁으면 아래로) */
+function popAt(m, x, y) {
+  m.hidden = false; m.classList.remove('in'); void m.offsetWidth;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let top = y - h - 12, below = false;
+  if (top < 8) { top = y + 34; below = true; }
+  m.style.left = clamp(x - w / 2, 8, innerWidth - w - 8) + 'px';
+  m.style.top = clamp(top, 8, innerHeight - h - 8) + 'px';
+  m.classList.toggle('below', below); m.classList.add('in');
+}
 function openLpMenu(off, x, y) {
   const m = $('#lpmenu');
   m.dataset.o = off;
   m.querySelector('[data-act=upto]').textContent = sameLine(st.upto, off) ? '📍 여기까지 지우기' : '📍 여기까지';
   m.querySelector('[data-act=bm]').textContent = st.bms.some(b => sameLine(b.o, off)) ? '🔖 북마크 지우기' : '🔖 북마크';
-  m.hidden = false;
-  const w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = clamp(x - w / 2, 8, innerWidth - w - 8) + 'px';
-  m.style.top = clamp(y - h - 14, 8, innerHeight - h - 8) + 'px';
+  popAt(m, x, y);
 }
 function sameLine(a, b) { if (a == null || b == null) return false; const x = lineOf(a), y = lineOf(b); return x.p === y.p && x.li === y.li; }
+const DOW = '일월화수목금토';
+const pad2 = n => String(n).padStart(2, '0');
+function when(at) { const d = new Date(at); return `${d.getMonth() + 1}.${d.getDate()}(${DOW[d.getDay()]}) ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 function setUpto(off) {
   if (sameLine(st.upto, off)) { st.upto = null; toast('여기까지 표시를 지웠습니다'); }
-  else { st.upto = off; const { p, li } = lineOf(off); toast(`여기까지 읽음 · ${p + 1}쪽 ${li + 1}번째 줄`); }
+  else {
+    const at = Date.now();
+    st.upto = off; st.uptoAt = at;
+    (st.uptoLog = st.uptoLog || []).push({ o: off, at });             // 통계용 기록
+    const { p, li } = lineOf(off); toast(`여기까지 읽음 · ${p + 1}쪽 ${li + 1}번째 줄`);
+  }
   render(); saveState();
 }
 $('#lpmenu').addEventListener('click', e => {
@@ -799,6 +841,7 @@ async function relayout() {
   const my = ++layoutSeq;
   const anchor = pages.length ? pages[cur].s : st.pos;
   resetPreview();
+  viewTick(null);
   sizeStage();
   await ensureFont();
   if (my !== layoutSeq || !book) return;          // 그 사이 다른 바꾸기가 왔으면 그것만
@@ -819,6 +862,7 @@ function saveState() {
 
 /* ───────── 서재 ───────── */
 async function showLibrary() {
+  viewTick(null);
   if (st) { clearTimeout(saveT); await dbPut('state', st); }
   book = null; st = null; pages = [];
   $('#reader').hidden = true; $('#library').hidden = false; closePanel(); clearSel();
@@ -1113,6 +1157,82 @@ function showUI(on) { $('#reader').classList.toggle('ui', on); }
 /* 폰의 뒤로 키 = 책꽂이로 */
 addEventListener('popstate', () => { if (book) showLibrary(); });
 $('#bmBtn').onclick = () => openPanel();
+$('#statBtn').onclick = () => openStats();
+$('#closeStats').onclick = () => { $('#stats').hidden = true; };
+
+/* ───────── 통계 ───────── */
+const fmtMin = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+const fmtN = n => n.toLocaleString('ko-KR');
+function hourType(h) {
+  const sum = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0);
+  const slots = [['🌅 아침형', sum(5, 9)], ['☀️ 오전형', sum(9, 12)], ['🍱 점심 독서가', sum(12, 14)], ['☕ 오후형', sum(14, 18)], ['🌆 저녁형', sum(18, 22)], ['🦉 밤 올빼미형', sum(22, 24) + sum(0, 5)]];
+  slots.sort((a, b) => b[1] - a[1]);
+  return slots[0][1] ? slots[0][0] : '';
+}
+function bars(vals, labels, fmt, today) {        // 한 계열 막대: 범례 없이, 가장 큰 막대만 값 표시, 누르면 값
+  const max = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals));
+  return `<div class="chart">` + vals.map((v, i) => `<div class="col${i === today ? ' today' : ''}" data-tip="${labels[i]} · ${fmt(v)}">
+    ${i === top && v ? `<em>${fmt(v)}</em>` : ''}<i style="height:${v ? Math.max(3, v / max * 100) : 0}%"></i><span>${labels[i].replace(/^.*?(\d+)$/, '$1')}</span></div>`).join('') + `</div><p class="tip">막대를 누르면 값이 보입니다</p>`;
+}
+async function openStats() {
+  viewTick(cur);                                   // 지금까지 읽던 시간도 넣고
+  const days = st.days || {}, now = new Date();
+  const today = days[dayKey(now)] || { ms: 0, pg: 0, ch: 0 };
+  // 최근 14일
+  const keys = [], vals = [], labels = [];
+  for (let i = 13; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); const k = dayKey(d); keys.push(k); vals.push((days[k]?.ms || 0) / 60000); labels.push(`${d.getMonth() + 1}/${d.getDate()}(${DOW[d.getDay()]}) ${d.getDate()}`); }
+  // 연속 읽은 날 (1분 이상)
+  let streak = 0; for (let i = 0; i < 365; i++) { const d = new Date(now); d.setDate(d.getDate() - i); const ms = days[dayKey(d)]?.ms || 0; if (ms >= 60000) streak++; else if (i > 0) break; }
+  // 속도 · 남은 시간 · 다 읽는 날
+  const sp = st.speed && st.speed.ms > 120000 ? st.speed.ch / (st.speed.ms / 60000) : 0;
+  const left = text.length - pages[cur].s;
+  const leftMin = sp ? left / sp : 0;
+  const recent = keys.slice(-7).map(k => days[k]?.ms || 0).filter(x => x > 0);
+  const perDay = recent.length ? recent.reduce((a, b) => a + b, 0) / 7 / 60000 : 0;
+  let finish = '';
+  if (sp && perDay > 1) { const d = new Date(now); d.setDate(d.getDate() + Math.ceil(leftMin / perDay)); finish = `${d.getMonth() + 1}월 ${d.getDate()}일(${DOW[d.getDay()]})`; }
+  // 시간대
+  const hours = Array(24).fill(0); Object.values(days).forEach(d => d.h && d.h.forEach((v, i) => hours[i] += v));
+  const type = hourType(hours);
+  // 모두 합
+  const allMs = Object.values(days).reduce((a, d) => a + d.ms, 0), allCh = Object.values(days).reduce((a, d) => a + d.ch, 0);
+  const best = Object.entries(days).sort((a, b) => b[1].ms - a[1].ms)[0];
+  const states = await dbAll('state'), shelfMs = states.reduce((a, s) => a + Object.values(s.days || {}).reduce((x, d) => x + d.ms, 0), 0);
+  // 여기까지 기록
+  const log = (st.uptoLog || []).slice().sort((a, b) => b.at - a.at).slice(0, 12);
+  const logHTML = log.map((u, i) => {
+    const { p } = lineOf(u.o), prev = log[i + 1], gap = prev ? p - lineOf(prev.o).p : null;
+    return `<li><b>${when(u.at)}</b><span>${p + 1}쪽</span><small>${gap === null ? '첫 기록' : (gap >= 0 ? `+${gap}쪽` : `${gap}쪽`)}</small></li>`;
+  }).join('');
+  const pct = Math.round(pages[cur].s / Math.max(1, text.length) * 100);
+  $('#statsBody').innerHTML = `
+    <h3>${esc(book.title)}</h3>
+    <div class="prog"><i style="width:${pct}%"></i></div><p class="sub">${cur + 1} / ${pages.length}쪽 · ${pct}%</p>
+    <div class="tiles">
+      <div><small>오늘</small><b>${fmtMin(today.ms)}</b><span>${today.pg}쪽 넘김</span></div>
+      <div><small>연속</small><b>${streak ? `🔥 ${streak}일` : '—'}</b><span>${streak > 1 ? '매일 읽는 중' : '하루 1분이면 이어져요'}</span></div>
+      <div><small>읽는 속도</small><b>${sp ? `${fmtN(Math.round(sp))}자` : '재는 중'}</b><span>${sp ? '1분에' : '몇 쪽 더 넘기면 나와요'}</span></div>
+      <div><small>끝까지</small><b>${sp ? fmtMin(leftMin * 60000) : '—'}</b><span>${finish ? `이대로면 ${finish} 완독` : (sp ? '최근 7일 기록이 쌓이면 날짜도' : '')}</span></div>
+    </div>
+    <h4>최근 14일 읽은 시간 <small>분</small></h4>
+    ${bars(vals.map(v => Math.round(v)), labels, v => `${v}분`, 13)}
+    <h4>언제 읽나 ${type ? `<small>${type}</small>` : ''}</h4>
+    ${bars(hours.map(v => Math.round(v / 60000)), hours.map((_, i) => `${i}시 ${i}`), v => `${v}분`, now.getHours())}
+    <h4>📍 여기까지 기록</h4>
+    ${logHTML ? `<ul class="uplog">${logHTML}</ul>` : '<p class="sub">빈 곳을 길게 눌러 「여기까지」를 찍으면 날짜·시간과 함께 쌓입니다.</p>'}
+    <h4>재미로 보는 숫자</h4>
+    <ul class="fun">
+      <li>이 책에서 넘긴 글 <b>${fmtN(allCh)}자</b> — 원고지 <b>${fmtN(Math.round(allCh / 200))}장</b>, A4 <b>${fmtN(Math.round(allCh / 1800))}쪽</b> 분량</li>
+      <li>이 책 읽은 시간 <b>${fmtMin(allMs)}</b>${best && best[1].ms ? ` · 가장 많이 읽은 날 <b>${best[0].slice(5).replace('-', '/')}</b> (${fmtMin(best[1].ms)})` : ''}</li>
+      <li>책꽂이 전체 <b>${states.length}권</b> · 모두 <b>${fmtMin(shelfMs)}</b></li>
+    </ul>`;
+  $('#statsBody').querySelectorAll('.chart').forEach(ch => ch.addEventListener('click', e => {
+    const col = e.target.closest('.col'); if (!col) return;
+    ch.querySelectorAll('.col.on').forEach(c => c.classList.remove('on')); col.classList.add('on');
+    ch.nextElementSibling.textContent = col.dataset.tip.replace(/ \d+ ·/, ' ·');
+  }));
+  $('#stats').hidden = false;
+}
 $('#closePanel').onclick = () => closePanel();
 $('#themeBtn').onclick = () => {
   settings.theme = THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length];
@@ -1143,7 +1263,10 @@ $('#slider').onchange = e => { cur = +e.target.value - 1; render(); saveState();
 $('#fontSheet').onclick = e => { if (e.target.id === 'fontSheet') $('#fontSheet').hidden = true; };
 
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(relayout, 150); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && st) dbPut('state', st); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (st) { viewTick(null); dbPut('state', st); } }
+  else if (book && !$('#reader').hidden) view = { page: cur, t: performance.now() };
+});
 
 (async () => {
   applyTheme();
