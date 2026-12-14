@@ -15,9 +15,9 @@ const fontOf = id => FONT_LIST.find(f => f.id === id) || FONT_LIST[0];
 const THEMES = ['day', 'paper', 'sepia', 'warm', 'night'];
 const THEME_ICON = { day: '☀', paper: '📄', sepia: '☕', warm: '🕯', night: '🌙' };
 const THEME_NAME = { day: '낮', paper: '종이(킨들)', sepia: '세피아', warm: '어두운 곳 · 따뜻한 조명', night: '밤' };
-const PAD = { l: 20, r: 14, t: 26, b: 30 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게
-const CURVE = 12;      // 제본 쪽으로 처지는 곡선 깊이(px) — 갈매기 날개
-const ROOM_L = 16, ROOM_R = 15, ROOM_T = 4, ROOM_B = 7;   // 책 둘레: 왼쪽 날개 · 오른쪽 두께 · 위 · 아래 두께만큼
+const PAD = { l: 16, r: 12, t: 22, b: 26 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게
+const CURVE = 6;       // 제본 쪽으로 처지는 곡선 깊이(px) — 살짝만
+const ROOM_L = 5, ROOM_R = 4, ROOM_T = 3, ROOM_B = 4;     // 책 둘레: 왼쪽 제본 · 오른쪽 두께는 얇은 선만
 
 const settings = Object.assign({ theme: 'day', fs: 19, lh: 1.8, font: 'notoserif' },
   JSON.parse(localStorage.getItem('txtbook.settings') || '{}'));
@@ -150,6 +150,7 @@ function ivCover(list, s, e) { let c = 0; for (const [a, b] of list) c += Math.m
 /* ───────── 쪽 나누기 (캔버스로 직접 재서 줄을 만든다) ───────── */
 const cv = document.createElement('canvas').getContext('2d');
 
+let measureCache = { key: '', m: null };
 function paginate() {
   const stage = $('#stage');
   const W = stage.clientWidth - PAD.l - PAD.r, H = stage.clientHeight - PAD.t - PAD.b;
@@ -158,11 +159,14 @@ function paginate() {
   const family = fontOf(settings.font).css;
   geo = { W, H, fs, lineH, per };
 
-  const caches = [new Map(), new Map()];
+  // 낱말 너비는 100px 로 한 번만 재 두고 글자 크기에 비례해 쓴다 — 핀치로 크기를 바꿔도 다시 재지 않아 바로 맞춰진다
+  const key = family;
+  if (measureCache.key !== key) measureCache = { key, m: [new Map(), new Map()] };
+  const k = fs / 100;
   const mw = (s, bold) => {
-    const c = caches[bold ? 1 : 0]; let v = c.get(s);
-    if (v === undefined) { cv.font = `${bold ? '700 ' : ''}${fs}px ${family}`; v = cv.measureText(s).width; c.set(s, v); }
-    return v;
+    const c = measureCache.m[bold ? 1 : 0]; let v = c.get(s);
+    if (v === undefined) { cv.font = `${bold ? '700 ' : ''}100px ${family}`; v = cv.measureText(s).width; c.set(s, v); }
+    return v * k;
   };
   const sp = mw(' ', false);
   geo.sp = sp;
@@ -345,7 +349,7 @@ function drawEdges() {
   const css = getComputedStyle(document.body);
   const col = { paper: css.getPropertyValue('--edge').trim(), line: css.getPropertyValue('--edgeLine').trim(),
                 read: css.getPropertyValue('--edgeRead').trim(), page: css.getPropertyValue('--page').trim() };
-  const max = clamp(n / 12, 4, ROOM_R - 2);
+  const max = clamp(n / 60, 1, ROOM_R - 1);           // 남은 쪽 두께는 얇은 선 몇 가닥
   const right = n > 1 ? Math.round(max * (n - 1 - cur) / (n - 1)) : 0;
   const left = n > 1 ? Math.round(max * cur / (n - 1)) : 0;
   const fill = (pts, color, stroke = true) => {
@@ -622,7 +626,8 @@ window.addEventListener('pointermove', e => {
   if (g.mode === 'pinch') {
     if (ptrs.size < 2) return;
     const [a, b] = [...ptrs.values()];
-    g.scale = clamp(Math.pow(Math.hypot(a.x - b.x, a.y - b.y) / g.d0, 0.6), 12 / settings.fs, 40 / settings.fs);
+    const fs = clamp(Math.round(settings.fs * Math.pow(Math.hypot(a.x - b.x, a.y - b.y) / g.d0, 0.75)), 12, 40);
+    g.scale = fs / settings.fs;
     $('#top .content').style.transform = `scale(${g.scale})`;
     hud(`글자 ${Math.round(settings.fs * g.scale)}`);
     return;
@@ -634,7 +639,7 @@ window.addEventListener('pointermove', e => {
     clearTimeout(longTimer);
     if (g.hadSel || g.longFired || selRange()) { g.mode = 'none'; return; }
     if (Math.abs(dx) > Math.abs(dy)) { g.mode = startFlip(dx < 0 ? 1 : -1) ? 'flip' : 'none'; }
-    else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) { g.mode = 'roll'; g.y0 = e.clientY; startRoll(); }
+    else if (Math.abs(dy) > Math.abs(dx)) { g.mode = 'none'; return; }    // 위아래로 밀기는 아무 일 없음
     else return;
   }
   if (g.mode === 'flip') dragFlip(dx);
@@ -793,7 +798,6 @@ async function relayout() {
   await ensureFont();
   if (my !== layoutSeq || !book) return;          // 그 사이 다른 바꾸기가 왔으면 그것만
   paginate();
-  groupPages(lineIndexOf(anchor));
   cur = findPage(anchor);
   render();
 }
@@ -907,7 +911,6 @@ async function openBook(id) {
   await ensureFont();
   pages = [];
   sizeStage(); paginate();
-  groupPages(lineIndexOf(st.pos));
   cur = findPage(st.pos);
   render();
 }
@@ -1094,12 +1097,12 @@ function showUI(on) { $('#reader').classList.toggle('ui', on); }
 (() => {
   const gr = $('#grab'); let y0 = null;
   gr.addEventListener('pointerdown', e => { y0 = e.clientY; e.stopPropagation(); });
-  gr.addEventListener('pointermove', e => { if (y0 !== null && e.clientY - y0 > 12) { showUI(true); y0 = null; } });
+  gr.addEventListener('pointermove', e => { if (y0 !== null && y0 - e.clientY > 12) { showUI(true); y0 = null; } });
   gr.addEventListener('pointerup', () => { if (y0 !== null) showUI(true); y0 = null; });
   // 위 메뉴를 위로 밀면 다시 숨김
   const bar = $('#bar'); let by = null;
   bar.addEventListener('pointerdown', e => { if (e.target === bar) by = e.clientY; });
-  bar.addEventListener('pointermove', e => { if (by !== null && by - e.clientY > 12) { showUI(false); by = null; } });
+  bar.addEventListener('pointermove', e => { if (by !== null && e.clientY - by > 12) { showUI(false); by = null; } });
   bar.addEventListener('pointerup', () => { by = null; });
 })();
 /* 폰의 뒤로 키 = 책꽂이로 */

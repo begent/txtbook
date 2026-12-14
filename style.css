@@ -1,7 +1,8 @@
 body.day   { --bg:#e9e3d6; --page:#fbf8f1; --back:#f1ece1; --ink:#2a2620; --read:#ece0c6; --hl:#ffe58a99; --ui:#fffdf8ee; --line:#0000001a; --accent:#8a6d3b; --edge:#f3eee3; --edgeLine:#cdc3ae; --edgeRead:#d9bd84; }
 /* 종이(킨들): 무광 회백색 + 종이 결, 먹색은 순검정이 아닌 짙은 회색 */
-body.paper { --bg:#d9d7d0; --page:#ebe9e2; --back:#e2e0d8; --ink:#1f1f1d; --read:#e0dccd; --hl:#c9c6bb; --ui:#ebe9e2f2; --line:#0000001c; --accent:#5b5b57; --edge:#e4e2da; --edgeLine:#bdbab0; --edgeRead:#b9ad8c;
-  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"); }
+body.paper { --bg:#2b2a28; --page:#cbc8bf; --back:#c2bfb6; --ink:#161615; --read:#bfbab0; --hl:#a9a59a; --ui:#c3c0b8f4; --line:#0000002a; --accent:#4a4945; --edge:#bdbab1; --edgeLine:#8f8c84; --edgeRead:#9a9078;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .12 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"); }
+body.paper #library { color: #d8d5cc; }
 /* 어두운 곳: 킨들 앞 조명을 따뜻하게 낮춘 느낌 — 호박빛 종이, 아래쪽 LED 에서 번지는 빛 */
 body.warm { --bg:#1a140d; --page:#d9c39a; --back:#cdb68c; --ink:#2b2014; --read:#ccb184; --hl:#b8925099; --ui:#2a2016f0; --line:#ffffff14; --accent:#b0844a; --edge:#c9b083; --edgeLine:#9c845c; --edgeRead:#a8763a;
   --grain: radial-gradient(ellipse 90% 45% at 50% 104%, #fff3d633, #0000 70%), radial-gradient(ellipse 120% 90% at 50% 45%, #0000 55%, #00000033 100%), url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"); color-scheme: dark; }
@@ -89,7 +90,7 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 @keyframes flash { 0%,40% { background: var(--hl); } 100% { background: transparent; } }
 .wd { flex: none; }
 .s.hl { background: var(--hl); border-radius: 2px; }
-.pno { position: absolute; left: 0; right: 0; bottom: calc(var(--pb) / 2 - 8px); text-align: center; font-size: 12px; opacity: .45; }
+.pno { position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; font-size: 12px; opacity: .45; }
 .ribbon { position: absolute; top: 0; right: 18px; width: 14px; height: 30px; background: #c0392b;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); opacity: .85; }
 
@@ -97,15 +98,15 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
   background: var(--ui); backdrop-filter: blur(8px); z-index: 10; transition: transform .2s, opacity .2s; }
 .bar.top { top: 0; padding-top: calc(6px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }
 .bar.bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }
-#reader:not(.ui) #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
+#reader:not(.ui) #bar { transform: translateY(110%); opacity: 0; pointer-events: none; }
 /* 위 막대: 한 줄, 낮게 */
-#bar { gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); }
+#bar { gap: 2px; padding: 5px 6px; padding-bottom: calc(5px + env(safe-area-inset-bottom)); }
 #bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
 #bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
 /* 위 가운데 손잡이 */
-#grab { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 9; width: 64px; height: 22px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; touch-action: none; cursor: pointer; }
-#grab i { display: block; width: 26px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; }
+#grab { position: fixed; bottom: env(safe-area-inset-bottom); left: 50%; transform: translateX(-50%); z-index: 9; width: 80px; height: 11px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none; cursor: pointer; }
+#grab i { display: block; width: 22px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; }
 #reader.ui #grab { opacity: 0; pointer-events: none; }
 #slider { flex: 1; min-width: 60px; margin: 0 6px; height: 20px; background: none; -webkit-appearance: none; appearance: none; }
 #slider::-webkit-slider-runnable-track { height: 2px; background: var(--line); border-radius: 1px; }
