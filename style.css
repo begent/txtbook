@@ -94,7 +94,7 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 .line.upto { position: relative; background-image: linear-gradient(to right, var(--accent) 50%, transparent 50%); background-size: 8px 1.5px; background-repeat: repeat-x; background-position: 0 100%; }
 .line.upto::after { content: '여기까지'; position: absolute; right: 0; bottom: -0.9em; font-size: 10px; line-height: 1; color: var(--accent); font-family: system-ui, sans-serif; }
 #lpmenu { position: fixed; z-index: 16; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--ui); box-shadow: 0 4px 16px #0005; backdrop-filter: blur(8px); }
-#lpmenu button { padding: 10px 14px; border-radius: 9px; font-size: 15px; white-space: nowrap; }
+#lpmenu button { padding: 9px 12px; border-radius: 9px; font-size: 14px; white-space: nowrap; }
 #lpmenu button:active { background: var(--line); }
 .pno { position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; font-size: 12px; opacity: .45; }
 .ribbon { position: absolute; top: 0; right: 18px; width: 14px; height: 30px; background: #c0392b;
@@ -133,8 +133,9 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 #fonts li.lhrow span { min-width: 28px; text-align: right; font-size: 14px; }
 .roll { will-change: transform; }
 #fonts li.on { background: var(--page); box-shadow: inset 4px 0 var(--accent); }
-#selbar { z-index: 12; justify-content: space-around; }
-#selbar button { padding: 8px 10px; border-radius: 8px; }
+#selbar { z-index: 12; justify-content: space-between; gap: 0; padding-left: 4px; padding-right: 4px; }
+#selbar button { flex: 1 1 0; min-width: 0; padding: 9px 2px; border-radius: 8px; font-size: 14px; white-space: nowrap; }
+#selbar button.ib { flex: 0 0 34px; min-width: 34px; }
 #selbar button:active { background: var(--line); }
 
 #panel { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
