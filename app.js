@@ -256,7 +256,7 @@ function lineOf(off) {
   return { p, li };
 }
 function calcRead() {
-  pageRead = pages.map(pg => pg.e > pg.s && ivCover(st.read, pg.s, pg.e) >= (pg.e - pg.s) * 0.9);
+  pageRead = pages.map(() => false);               // 읽음 · 안 읽음 색은 없앰 (「여기까지」 표시 하나로)
 }
 
 /* ───────── 그리기 ───────── */
@@ -277,9 +277,13 @@ function wordHTML(a, b) {
 
 function linesHTML(lines) {
   let html = '';
-  for (const ln of lines) {
+  const up = st && st.upto != null ? st.upto : -1;
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
     if (ln.blank) { html += `<div class="line" data-o="${ln.o}"></div>`; continue; }
-    const cls = 'line' + (ln.j && ln.w.length > 1 ? ' j' : '') + (ln.ind ? ' ind' : '') + (ln.h ? ' h' : '');
+    const nx = lines.slice(i + 1).find(l => !l.blank);
+    const isUp = up >= ln.o && (nx ? up < nx.o : up <= (ln.w.length ? ln.w[ln.w.length - 1][1] : ln.o));
+    const cls = 'line' + (ln.j && ln.w.length > 1 ? ' j' : '') + (ln.ind ? ' ind' : '') + (ln.h ? ' h' : '') + (isUp ? ' upto' : '');
     html += `<div class="${cls}" data-o="${ln.o}">${ln.w.map(([a, b]) => wordHTML(a, b)).join('')}</div>`;
   }
   return html;
@@ -288,7 +292,7 @@ function pageHTML(i) {
   const pg = pages[i];
   let html = '<div class="content">' + linesHTML(pg.lines) + '</div>';
   if (st.bms.some(b => b.o >= pg.s && b.o < Math.max(pg.e, pg.s + 1))) html += '<div class="ribbon"></div>';
-  html += `<div class="pno">${i + 1}</div>`;
+  html += `<div class="pno">${i + 1} / ${pages.length}</div>`;
   return html;
 }
 
@@ -301,7 +305,6 @@ function renderInto(leaf, i) {
 }
 
 function render() {
-  if (cur !== shownPage) { shownPage = cur; shownAt = performance.now(); }
   renderInto($('#top'), cur);
   dropStrips();
   setAngle(0);
@@ -313,7 +316,7 @@ function render() {
 function updateFoot() {
   const n = pages.length;
   const pct = text.length ? Math.round(pages[cur].s / text.length * 100) : 0;
-  $('#pos').textContent = `${cur + 1}/${n} · ${pct}%`;
+  $('#pos').textContent = `${cur + 1} / ${n}`;
   const sl = $('#slider'); sl.max = n; if (!sl.matches(':active')) sl.value = cur + 1;
 }
 
@@ -382,7 +385,7 @@ function drawEdges() {
 (() => {
   const bed = $('#bed'); let on = false, target = 0;
   const at = e => { const sg = $('#stage'), r = sg.getBoundingClientRect(); return clamp(Math.round((e.clientX - r.left) / r.width * (pages.length - 1)), 0, pages.length - 1); };
-  const show = i => hud(`${i + 1} / ${pages.length} · ${text.length ? Math.round(pages[i].s / text.length * 100) : 0}%`);
+  const show = i => hud(`${i + 1} / ${pages.length}`);
   bed.addEventListener('pointerdown', e => {
     const r = $('#stage').getBoundingClientRect();
     if (e.clientY < r.bottom - CURVE - 4) return;     // 아래 쌓인 부분에서만
@@ -443,7 +446,7 @@ function startFlip(dir) {
   buildStrips(dir > 0 ? cur : cur - 1);
   $('#top').style.visibility = 'hidden';
   setAngle(dir > 0 ? 0 : -180);
-  clearSel();
+  clearSel(); $('#lpmenu').hidden = true;
   return true;
 }
 function dragFlip(dx) {
@@ -455,7 +458,7 @@ function endFlip(commit) {
   const f = flip; if (!f) return;
   const target = f.dir > 0 ? (commit ? -180 : 0) : (commit ? 0 : -180);
   animateAngle(f.angle, target, () => {
-    if (f.dir > 0 && commit) { if (dwelled()) markRead(cur, true); cur++; }
+    if (f.dir > 0 && commit) cur++;
     if (f.dir < 0 && commit) { cur--; }
     flip = null;
     render();
@@ -477,24 +480,6 @@ function turn(dir) { if (animating || flip) return; if (startFlip(dir)) endFlip(
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ───────── 읽음 / 북마크 / 형광펜 ───────── */
-/* 실제로 본 쪽만 읽음: 그 쪽이 화면에 머문 시간이 읽는 데 드는 시간의 30% 이상일 때.
-   (한글 초당 약 15자 기준, 최소 3초) — 훑어 넘긴 쪽은 색이 안 바뀐다 */
-let shownAt = performance.now(), shownPage = -1;
-function dwelled() {
-  const pg = pages[cur], need = Math.max(3000, (pg.e - pg.s) / 15 * 1000 * 0.3);
-  return performance.now() - shownAt >= need;
-}
-function markRead(i, on) {
-  const pg = pages[i];
-  st.read = on ? ivAdd(st.read, pg.s, pg.e) : ivSub(st.read, pg.s, pg.e);
-  calcRead();
-}
-function toggleRead() {
-  const on = !pageRead[cur];
-  markRead(cur, on);
-  render(); saveState();
-  toast(on ? '읽은 쪽으로 표시' : '안 읽은 쪽으로 되돌림');
-}
 function addBookmark(off) {
   const { p, li } = lineOf(off);
   const same = st.bms.findIndex(b => { const x = lineOf(b.o); return x.p === p && x.li === li; });
@@ -514,16 +499,17 @@ function paraOf(o) { let lo = 0, hi = paraStart.length - 1; while (lo < hi) { co
 
 function openPanel() {
   const items = [...st.bms.map(b => ({ k: 'bm', o: b.o, ref: b })), ...st.hls.map(h => ({ k: 'hl', o: h.s, ref: h }))].sort((a, b) => a.o - b.o);
+  if (st.upto != null) items.unshift({ k: 'up', o: st.upto });
   const ul = $('#marks'); ul.innerHTML = '';
   if (!items.length) ul.innerHTML = '<li class="hint" style="cursor:default">빈 곳을 길게 누르거나, 글을 골라 「북마크」를 누르면 여기 모입니다.</li>';
   for (const it of items) {
     const { p, li } = lineOf(it.o);
     const li_ = document.createElement('li'); if (it.k === 'hl') li_.className = 'hlx';
     const body = it.k === 'hl' ? text.slice(it.ref.s, Math.min(it.ref.e, it.ref.s + 120)) : snippet(it.o);
-    li_.innerHTML = `<span class="k">${it.k === 'bm' ? '🔖' : '🖍'}</span><div class="t"><small>${p + 1}쪽 · ${li + 1}번째 줄</small><span>${esc(body)}</span></div><button class="del ib" aria-label="지우기">✕</button>`;
+    li_.innerHTML = `<span class="k">${{ bm: '🔖', hl: '🖍', up: '📍' }[it.k]}</span><div class="t"><small>${it.k === 'up' ? '여기까지 읽음 · ' : ''}${p + 1}쪽 · ${li + 1}번째 줄</small><span>${esc(body)}</span></div><button class="del ib" aria-label="지우기">✕</button>`;
     li_.onclick = e => {
       if (e.target.closest('.del')) {
-        if (it.k === 'bm') st.bms.splice(st.bms.indexOf(it.ref), 1); else st.hls.splice(st.hls.indexOf(it.ref), 1);
+        if (it.k === 'up') st.upto = null; else if (it.k === 'bm') st.bms.splice(st.bms.indexOf(it.ref), 1); else st.hls.splice(st.hls.indexOf(it.ref), 1);
         saveState(); render(); openPanel(); return;
       }
       closePanel(); goTo(it.o, true);
@@ -579,6 +565,7 @@ $('#selbar').addEventListener('click', async e => {
   const t = text.slice(r.s, r.e);
   if (act === 'copy') { await copyText(t); toast('복사했습니다'); }
   if (act === 'bookmark') { addBookmark(r.s); }
+  if (act === 'upto') { setUpto(r.s); }
   if (act === 'highlight') {
     const inside = st.hls.find(h => h.s <= r.s && h.e >= r.e);
     if (inside) { st.hls.splice(st.hls.indexOf(inside), 1); toast('형광펜 지움'); }
@@ -716,13 +703,8 @@ window.addEventListener('pointercancel', pointerEnd);
 function onTap(e) {
   if (g.hadSel) { clearSel(); return; }
   const now = performance.now();
-  if (lastTap && now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
-    clearTimeout(tapTimer); lastTap = null; clearSel();
-    toggleRead();
-    return;
-  }
-  lastTap = { t: now, x: e.clientX, y: e.clientY };
-  tapTimer = setTimeout(() => { lastTap = null; showUI(!$('#reader').classList.contains('ui')); }, 300);
+  if (!$('#lpmenu').hidden) { $('#lpmenu').hidden = true; return; }
+  showUI(!$('#reader').classList.contains('ui'));     // 한 번 두드리기 = 메뉴 보이기/숨기기 (두 번 두드리기 기능 없음)
 }
 
 function onLong() {
@@ -732,9 +714,32 @@ function onLong() {
   const y = g.y0;
   const lines = [...$('#top').querySelectorAll('.line')];
   let off = pages[cur].s;
-  for (const l of lines) { const r = l.getBoundingClientRect(); if (r.top <= y) off = +l.dataset.o; }
-  addBookmark(off);
+  for (const l of lines) { const r = l.getBoundingClientRect(); if (r.top <= y && l.textContent) off = +l.dataset.o; }
+  if (navigator.vibrate) navigator.vibrate(15);
+  openLpMenu(off, g.x0, g.y0);
 }
+/* 빈 곳 길게 누르기 메뉴: 여기까지 / 북마크 */
+function openLpMenu(off, x, y) {
+  const m = $('#lpmenu');
+  m.dataset.o = off;
+  m.querySelector('[data-act=upto]').textContent = sameLine(st.upto, off) ? '📍 여기까지 지우기' : '📍 여기까지';
+  m.querySelector('[data-act=bm]').textContent = st.bms.some(b => sameLine(b.o, off)) ? '🔖 북마크 지우기' : '🔖 북마크';
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = clamp(x - w / 2, 8, innerWidth - w - 8) + 'px';
+  m.style.top = clamp(y - h - 14, 8, innerHeight - h - 8) + 'px';
+}
+function sameLine(a, b) { if (a == null || b == null) return false; const x = lineOf(a), y = lineOf(b); return x.p === y.p && x.li === y.li; }
+function setUpto(off) {
+  if (sameLine(st.upto, off)) { st.upto = null; toast('여기까지 표시를 지웠습니다'); }
+  else { st.upto = off; const { p, li } = lineOf(off); toast(`여기까지 읽음 · ${p + 1}쪽 ${li + 1}번째 줄`); }
+  render(); saveState();
+}
+$('#lpmenu').addEventListener('click', e => {
+  const act = e.target.closest('button')?.dataset.act; if (!act) return;
+  const off = +$('#lpmenu').dataset.o; $('#lpmenu').hidden = true;
+  if (act === 'upto') setUpto(off); else addBookmark(off);
+});
 
 /* 키보드 · 휠 (PC 에서 볼 때) */
 window.addEventListener('keydown', e => {
@@ -1133,7 +1138,7 @@ $('#fontBtn').onclick = () => {
   if (document.fonts) FONT_LIST.forEach(f => f.face && document.fonts.load(`16px "${f.face}"`, f.name + '가을 하늘 공활한데 높고 구름 없이'));
 };
 // 위 막대 스크롤: 끄는 동안 쪽수만 보여 주고, 놓으면 그 쪽으로
-$('#slider').oninput = e => { const i = +e.target.value - 1; $('#pos').textContent = `${i + 1}/${pages.length} · ${text.length ? Math.round(pages[i].s / text.length * 100) : 0}%`; };
+$('#slider').oninput = e => { const i = +e.target.value - 1; $('#pos').textContent = `${i + 1} / ${pages.length}`; };
 $('#slider').onchange = e => { cur = +e.target.value - 1; render(); saveState(); };
 $('#fontSheet').onclick = e => { if (e.target.id === 'fontSheet') $('#fontSheet').hidden = true; };
 

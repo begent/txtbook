@@ -61,14 +61,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .strip .sb { transform: rotateY(180deg); background: var(--page); }
 .strip .mv { position: absolute; top: 0; bottom: 0; }
 .strip .mv > .page { position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--page); background-image: var(--grain, none); }
-.strip .mv > .page.read { background-color: var(--read); }
+
 .strip .mv > .page::after { content: ''; position: absolute; inset: 0;
   background: linear-gradient(to right, #00000038 0, #00000014 2.5%, #0000 9%); }
 .strip .sh { position: absolute; inset: 0; }
 .leaf { position: absolute; inset: 0; transform-origin: left center; transform-style: preserve-3d; will-change: transform; }
 .leaf .page, .leaf .back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .leaf .page { background-color: var(--page); background-image: var(--grain, none); transition: background-color .25s; }
-.leaf .page.read { background-color: var(--read); }
+
 body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .leaf .page::after { content: ''; position: absolute; inset: 0; pointer-events: none;   /* 제본 쪽 그늘 */
   background: linear-gradient(to right, #00000038 0, #00000014 2.5%, #0000 9%, #0000 97%, #0000000d 100%); }
@@ -90,6 +90,12 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 @keyframes flash { 0%,40% { background: var(--hl); } 100% { background: transparent; } }
 .wd { flex: none; }
 .s.hl { background: var(--hl); border-radius: 2px; }
+/* 여기까지 읽은 줄: 줄 밑에 점선 + 오른쪽 끝 작은 글씨 */
+.line.upto { position: relative; background-image: linear-gradient(to right, var(--accent) 50%, transparent 50%); background-size: 8px 1.5px; background-repeat: repeat-x; background-position: 0 100%; }
+.line.upto::after { content: '여기까지'; position: absolute; right: 0; bottom: -0.9em; font-size: 10px; line-height: 1; color: var(--accent); font-family: system-ui, sans-serif; }
+#lpmenu { position: fixed; z-index: 16; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--ui); box-shadow: 0 4px 16px #0005; backdrop-filter: blur(8px); }
+#lpmenu button { padding: 10px 14px; border-radius: 9px; font-size: 15px; white-space: nowrap; }
+#lpmenu button:active { background: var(--line); }
 .pno { position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; font-size: 12px; opacity: .45; }
 .ribbon { position: absolute; top: 0; right: 18px; width: 14px; height: 30px; background: #c0392b;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); opacity: .85; }
