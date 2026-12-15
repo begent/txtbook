@@ -889,6 +889,7 @@ async function showLibrary() {
   viewTick(null);
   if (st) { clearTimeout(saveT); await dbPut('state', st); }
   book = null; st = null; pages = [];
+  document.documentElement.classList.remove('resume');
   $('#reader').hidden = true; $('#library').hidden = false; closePanel(); clearSel();
   const metas = await dbAll('meta'), states = await dbAll('state');
   const sMap = new Map(states.map(s => [s.id, s]));
@@ -981,6 +982,7 @@ async function openBook(id) {
   st = Object.assign({ id, pos: 0, read: [], bms: [], hls: [], opened: Date.now() }, s || {});
   loadBookText();
   $('#library').hidden = true; $('#reader').hidden = false;
+  document.documentElement.classList.remove('resume');
   $('#reader').classList.remove('ui');
   document.title = book.title;
   await ensureFont();

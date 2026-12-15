@@ -21,6 +21,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [hidden] { display: none !important; }
 
 /* 서재 */
+/* 보던 책으로 바로 갈 때는 책이 열릴 때까지 책꽂이를 비치지 않는다 */
+html.resume #library { visibility: hidden; }
 #library { position: fixed; inset: 0; overflow: auto; padding: calc(12px + env(safe-area-inset-top)) 16px 24px; }
 #library header { display: flex; align-items: center; justify-content: space-between; }
 #library h1 { font-size: 22px; margin: 8px 0; }
@@ -107,11 +109,11 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 .bar.bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }
 #reader:not(.ui) #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
 /* 위 막대: 한 줄, 낮게 */
-#bar { gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); }
+#bar { top: 0; bottom: auto; gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }   /* 예전 화면 파일이 남아 있어도 항상 위에 */
 #bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
 #bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
 /* 위 가운데 손잡이 */
-#grab { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 9; width: 80px; height: 11px;
+#grab { position: fixed; top: calc(env(safe-area-inset-top) + 22px); left: 50%; transform: translateX(-50%); z-index: 9; width: 80px; height: 22px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none; cursor: pointer; }
 #grab i { display: block; width: 22px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; }
 #reader.ui #grab { opacity: 0; pointer-events: none; }
