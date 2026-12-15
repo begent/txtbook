@@ -431,7 +431,7 @@ function buildStrips(i) {
   const wrap = document.createElement('div'); wrap.id = 'strips';
   let html = '';
   for (let k = 0; k < N_STRIP; k++)
-    html += `<div class="strip" style="width:${(sw + 2).toFixed(2)}px"><div class="sf"><div class="mv" style="left:${(-k * sw).toFixed(2)}px">${inner}</div><div class="sh"></div></div><div class="sb"><div class="sh"></div></div></div>`;
+    html += `<div class="strip" style="width:${(sw + 6).toFixed(2)}px"><div class="sf"><div class="mv" style="left:${(-k * sw).toFixed(2)}px">${inner}</div><div class="sh"></div></div><div class="sb"><div class="sh"></div></div></div>`;
   wrap.innerHTML = html;
   sg.appendChild(wrap);
   strips = { els: [...wrap.children], sw };
@@ -441,17 +441,21 @@ function placeStrips(p) {             // p: 0 = 오른쪽에 펴짐, 1 = 왼쪽�
   const bend = 60 * Math.sin(Math.PI * p);           // 가운데쯤에서 가장 많이 휜다
   const a0 = Math.min(0, -180 * p + bend * 0.8);     // 제본 쪽은 늦게 들린다 (뒤따라옴)
   const step = -bend / (N_STRIP - 1);                // 바깥으로 갈수록 더 돌아감 → 포물선
-  let x = 0, z = 0;
+  // 잡은 높이에 따라 종이가 비스듬히 따라온다: 아래를 잡으면 아래 귀퉁이가, 위를 잡으면 위 귀퉁이가 먼저 넘어오고, 가운데는 곧게
+  const lift = flip ? flip.lift : 0;
+  const fan = 10 * lift * Math.pow(Math.sin(Math.PI * p), 0.7) / (N_STRIP - 1);
+  let x = 0, y = 0, z = 0;
   const ang = k => Math.max(-180, a0 + k * step);
   // 그늘은 띠 경계에서 이어지게 그라데이션으로 — 띠마다 끊기면 여러 장이 겹친 두꺼운 책처럼 보인다
   const shadeAt = k => { const a = ang(clamp(k, 0, N_STRIP - 1)); return Math.pow(Math.sin(-a * Math.PI / 180), 2); };
   strips.els.forEach((el, k) => {
-    const a = ang(k), r = a * Math.PI / 180;
-    el.style.transform = `translate3d(${x.toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${a.toFixed(3)}deg)`;
+    const a = ang(k), r = a * Math.PI / 180, t = fan * k, tr = t * Math.PI / 180;
+    el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateY(${a.toFixed(3)}deg) rotateZ(${t.toFixed(3)}deg)`;
     const l = (shadeAt(k - 0.5) + shadeAt(k)) / 2, rr = (shadeAt(k) + shadeAt(k + 1)) / 2;
     el.firstChild.lastChild.style.background = `linear-gradient(to right, rgba(0,0,0,${(l * 0.22).toFixed(3)}), rgba(0,0,0,${(rr * 0.22).toFixed(3)}))`;
     el.lastChild.firstChild.style.background = `linear-gradient(to left, rgba(0,0,0,${(l * 0.1).toFixed(3)}), rgba(0,0,0,${(rr * 0.1).toFixed(3)}))`;
-    x += strips.sw * Math.cos(r); z -= strips.sw * Math.sin(r);
+    const adv = strips.sw * Math.cos(tr);
+    x += adv * Math.cos(r); z -= adv * Math.sin(r); y += strips.sw * Math.sin(tr);
   });
 }
 function setAngle(a) {
@@ -459,13 +463,15 @@ function setAngle(a) {
   if (strips) placeStrips(-a / 180);
   $('#under .dim').style.opacity = strips ? (Math.max(0, 1 + a / 180) * 0.9).toFixed(3) : '0';
 }
-function startFlip(dir) {
+function startFlip(dir, gy = 0.8) {      // gy: 잡은 높이 (0 = 맨 위, 1 = 맨 아래)
   if (dir > 0 && cur >= pages.length - 1) { toast('마지막 쪽입니다'); return false; }
   if (dir < 0 && cur <= 0) { toast('첫 쪽입니다'); return false; }
-  flip = { dir, angle: 0 };
+  flip = { dir, angle: 0, lift: clamp((gy - 0.5) * 2.4, -1, 1) };
   const under = $('#under');
   renderInto(under, dir > 0 ? cur + 1 : cur); under.style.visibility = 'visible';
   buildStrips(dir > 0 ? cur : cur - 1);
+  const org = flip.lift >= 0 ? '0 0' : '0 100%';      // 잡은 쪽 반대편 끝을 축으로
+  strips.els.forEach(el => { el.style.transformOrigin = org; });
   $('#top').style.visibility = 'hidden';
   setAngle(dir > 0 ? 0 : -180);
   clearSel(); $('#lpmenu').hidden = true;
@@ -476,7 +482,7 @@ function dragFlip(dx) {
   if (flip.dir > 0) setAngle(-180 * clamp(-dx / W, 0, 1));
   else setAngle(-180 + 180 * clamp(dx / W, 0, 1));
 }
-function endFlip(commit) {
+function endFlip(commit, v0 = 0) {
   const f = flip; if (!f) return;
   const target = f.dir > 0 ? (commit ? -180 : 0) : (commit ? 0 : -180);
   animateAngle(f.angle, target, () => {
@@ -485,16 +491,24 @@ function endFlip(commit) {
     flip = null;
     render();
     saveState();
-  });
+  }, v0);
 }
 let animating = false;
-function animateAngle(from, to, done) {
+/* 놓은 뒤: 손가락 속도를 이어받아 부드럽게 가라앉는다 (튀지 않는 용수철). 처음에 휙 지나가지 않게 속도에 위 한계를 둔다 */
+function animateAngle(from, to, done, v0 = 0) {     // v0: 놓을 때 속도 (도/초)
   animating = true;
-  const dur = 120 + Math.abs(to - from) / 180 * 300, t0 = performance.now();
+  const w = 7.5;
+  let x = from - to, v = clamp(v0, -520, 520), last = performance.now();
+  // 왼쪽으로 다 넘어간 쪽은 화면 밖이라 안 보인다 — 거기서 끝내야 다음 쪽을 바로 넘길 수 있다
+  const near = to <= -180 && $('#book').getBoundingClientRect().left < 30 ? 25 : 1.2;
   const step = now => {
-    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-    setAngle(from + (to - from) * e);
-    if (p < 1) requestAnimationFrame(step); else { animating = false; done(); }
+    const dt = Math.min(0.034, (now - last) / 1000); last = now;
+    const c2 = v + w * x, e = Math.exp(-w * dt), nx = (x + c2 * dt) * e;
+    v = (c2 - w * (x + c2 * dt)) * e;
+    if (Math.abs(nx) < near && (near > 2 || Math.abs(v) < 30) ||nx * (from - to) < 0) { setAngle(to); animating = false; done(); return; }
+    x = nx;
+    setAngle(clamp(to + x, -180, 0));
+    requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
@@ -652,7 +666,7 @@ window.addEventListener('pointermove', e => {
     if (Math.hypot(dx, dy) < 10) return;
     clearTimeout(longTimer);
     if (g.hadSel || g.longFired || selRange()) { g.mode = 'none'; return; }
-    if (Math.abs(dx) > Math.abs(dy)) { g.mode = startFlip(dx < 0 ? 1 : -1) ? 'flip' : 'none'; }
+    if (Math.abs(dx) > Math.abs(dy)) { const r = stage.getBoundingClientRect(); g.mode = startFlip(dx < 0 ? 1 : -1, (g.y0 - r.top) / r.height) ? 'flip' : 'none'; }
     else if (Math.abs(dy) > Math.abs(dx)) { g.mode = 'none'; return; }    // 위아래로 밀기는 아무 일 없음
     else return;
   }
@@ -716,7 +730,7 @@ function pointerEnd(e) {
     const W = stage.clientWidth;
     const prog = flip.dir > 0 ? -dx / W : dx / W;
     const fast = flip.dir > 0 ? v < -0.35 : v > 0.35;
-    endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast));
+    endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast), v * 1000 * 180 / (W * 0.9));
   } else if (g.mode === 'roll') {
     endRoll(e.type !== 'pointercancel');
   } else if (g.mode === 'pending' && !g.longFired && e.type !== 'pointercancel') {

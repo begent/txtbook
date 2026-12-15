@@ -63,7 +63,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .strip .mv > .page { position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--page); background-image: var(--grain, none); }
 
 .strip .mv > .page::after { content: ''; position: absolute; inset: 0;
-  background: linear-gradient(to right, #00000038 0, #00000014 2.5%, #0000 9%); }
+  background: linear-gradient(to right, #00000020 0, #0000000c 1px, #00000006 1.2%, #0000 3%); }
 .strip .sh { position: absolute; inset: 0; }
 .leaf { position: absolute; inset: 0; transform-origin: left center; transform-style: preserve-3d; will-change: transform; }
 .leaf .page, .leaf .back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -71,7 +71,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .leaf .page::after { content: ''; position: absolute; inset: 0; pointer-events: none;   /* 제본 쪽 그늘 */
-  background: linear-gradient(to right, #00000038 0, #00000014 2.5%, #0000 9%, #0000 97%, #0000000d 100%); }
+  background: linear-gradient(to right, #00000020 0, #0000000c 1px, #00000006 1.2%, #0000 3%); }
 .leaf .back { transform: rotateY(180deg); background: linear-gradient(to left, var(--back), var(--page)); }
 .leaf .shade, .leaf .dim { position: absolute; inset: 0; pointer-events: none; opacity: 0; backface-visibility: hidden; }
 #top .shade { background: linear-gradient(to left, #0007, #0000 60%); }
