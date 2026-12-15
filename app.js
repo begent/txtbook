@@ -328,7 +328,7 @@ function viewTick(next) {
 function render() {
   if (!view || view.page !== cur) viewTick(cur);
   renderInto($('#top'), cur);
-  dropStrips();
+  dropCurl();
   setAngle(0);
   $('#under').style.visibility = 'hidden';
   drawEdges();
@@ -418,67 +418,75 @@ function drawEdges() {
   bed.addEventListener('pointerup', end); bed.addEventListener('pointercancel', end);
 })();
 
-/* ───────── 넘기기 (3D) ─────────
-   넘어가는 쪽을 세로 띠 여러 장으로 나눠 이어 붙인다. 띠마다 조금씩 더 돌려
-   제본 쪽은 낮고 바깥 끝이 들린 포물선으로 휜다 */
-const N_STRIP = 24;
-let flip = null;   // {dir, angle}
-let strips = null;
-function buildStrips(i) {
-  const sg = $('#stage'), W = sg.clientWidth, sw = W / N_STRIP;
-  const clip = $('#top .page').style.clipPath;
-  const inner = `<div class="page${pageRead[i] ? ' read' : ''}" style="width:${W}px;clip-path:${clip}">${pageHTML(i)}</div>`;
-  const wrap = document.createElement('div'); wrap.id = 'strips';
-  let html = '';
-  for (let k = 0; k < N_STRIP; k++)
-    html += `<div class="strip" style="width:${(sw + 6).toFixed(2)}px"><div class="sf"><div class="mv" style="left:${(-k * sw).toFixed(2)}px">${inner}</div><div class="sh"></div></div><div class="sb"><div class="sh"></div></div></div>`;
-  wrap.innerHTML = html;
-  sg.appendChild(wrap);
-  strips = { els: [...wrap.children], sw };
+/* ───────── 넘기기 (접어 넘김) ─────────
+   종이의 잡은 점 A(오른쪽 끝, 잡은 높이)가 P 로 끌려온다. A 와 P 의 한가운데를 지나는 선이 접힌 자리다.
+   접힌 선 바깥쪽(귀퉁이 쪽)은 걷혀 아래 쪽이 보이고, 그 조각은 선에 대해 뒤집혀 종이 뒷면으로 얹힌다.
+   아래를 잡으면 아래 귀퉁이부터 비스듬히, 가운데를 잡으면 곧게 접힌다 */
+let flip = null;   // {dir, angle, ay, lift, dy}
+let curl = null;
+function buildCurl() {
+  const el = document.createElement('div'); el.id = 'curl';
+  el.innerHTML = '<div class="cast"><i></i></div><div class="lift"><div class="flap"><i></i></div></div>';
+  $('#stage').appendChild(el);
+  curl = { el, cast: el.firstChild, wrap: el.lastChild, flap: el.lastChild.firstChild };
 }
-function dropStrips() { if (strips) { $('#strips').remove(); strips = null; } $('#top').style.visibility = ''; }
-function placeStrips(p) {             // p: 0 = 오른쪽에 펴짐, 1 = 왼쪽으로 다 넘어감
-  const bend = 60 * Math.sin(Math.PI * p);           // 가운데쯤에서 가장 많이 휜다
-  const a0 = Math.min(0, -180 * p + bend * 0.8);     // 제본 쪽은 늦게 들린다 (뒤따라옴)
-  const step = -bend / (N_STRIP - 1);                // 바깥으로 갈수록 더 돌아감 → 포물선
-  // 잡은 높이에 따라 종이가 비스듬히 따라온다: 아래를 잡으면 아래 귀퉁이가, 위를 잡으면 위 귀퉁이가 먼저 넘어오고, 가운데는 곧게
-  const lift = flip ? flip.lift : 0;
-  const fan = 10 * lift * Math.pow(Math.sin(Math.PI * p), 0.7) / (N_STRIP - 1);
-  let x = 0, y = 0, z = 0;
-  const ang = k => Math.max(-180, a0 + k * step);
-  // 그늘은 띠 경계에서 이어지게 그라데이션으로 — 띠마다 끊기면 여러 장이 겹친 두꺼운 책처럼 보인다
-  const shadeAt = k => { const a = ang(clamp(k, 0, N_STRIP - 1)); return Math.pow(Math.sin(-a * Math.PI / 180), 2); };
-  strips.els.forEach((el, k) => {
-    const a = ang(k), r = a * Math.PI / 180, t = fan * k, tr = t * Math.PI / 180;
-    el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateY(${a.toFixed(3)}deg) rotateZ(${t.toFixed(3)}deg)`;
-    const l = (shadeAt(k - 0.5) + shadeAt(k)) / 2, rr = (shadeAt(k) + shadeAt(k + 1)) / 2;
-    el.firstChild.lastChild.style.background = `linear-gradient(to right, rgba(0,0,0,${(l * 0.22).toFixed(3)}), rgba(0,0,0,${(rr * 0.22).toFixed(3)}))`;
-    el.lastChild.firstChild.style.background = `linear-gradient(to left, rgba(0,0,0,${(l * 0.1).toFixed(3)}), rgba(0,0,0,${(rr * 0.1).toFixed(3)}))`;
-    const adv = strips.sw * Math.cos(tr);
-    x += adv * Math.cos(r); z -= adv * Math.sin(r); y += strips.sw * Math.sin(tr);
-  });
+function dropCurl() { if (curl) { curl.el.remove(); curl = null; } $('#top').style.clipPath = ''; }
+// 볼록 다각형에서 (X−M)·n 의 부호가 sign 인 쪽만 남긴다
+function cutPoly(poly, mx, my, nx, ny, sign) {
+  const out = [], side = ([x, y]) => sign * ((x - mx) * nx + (y - my) * ny);
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], sa = side(a), sb = side(b);
+    if (sa >= 0) out.push(a);
+    if (sa * sb < 0) { const t = sa / (sa - sb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  }
+  return out;
+}
+function placeCurl(p) {               // p: 0 = 오른쪽에 펴짐, 1 = 왼쪽으로 다 넘어감
+  const sg = $('#stage'), W = sg.clientWidth, H = sg.clientHeight, top = $('#top');
+  const ax = W, ay = flip.ay;
+  const px = W - 2 * W * p, wgt = Math.pow(Math.sin(Math.PI * clamp(p, 0, 1)), 0.6);
+  // 제본에 묶여 있으니 잡은 점은 제본 위·아래 끝에서 원래 거리보다 멀어질 수 없다 (종이가 찢어지지 않게)
+  const lo = H - Math.sqrt(Math.max(0, W * W + (H - ay) * (H - ay) - px * px)), hi = Math.sqrt(Math.max(0, W * W + ay * ay - px * px));
+  const py = clamp(ay + (flip.dy * 1.2 - flip.lift * 0.45 * W) * wgt, lo, hi);
+  const d = Math.hypot(ax - px, ay - py);
+  if (d < 1) { curl.el.style.visibility = 'hidden'; top.style.clipPath = ''; return; }
+  curl.el.style.visibility = '';
+  const nx = (ax - px) / d, ny = (ay - py) / d, mx = (ax + px) / 2, my = (ay + py) / 2;   // n: 접힌 선에서 귀퉁이 쪽
+  const rect = [[0, 0], [W, 0], [W, H], [0, H]];
+  const keep = cutPoly(rect, mx, my, nx, ny, -1), fold = cutPoly(rect, mx, my, nx, ny, 1);
+  top.style.clipPath = keep.length > 2 ? polyCSS(keep) : 'polygon(0 0)';
+  const foldCSS = fold.length > 2 ? polyCSS(fold) : 'polygon(0 0)';
+  curl.cast.style.clipPath = foldCSS; curl.flap.style.clipPath = foldCSS;
+  // 뒤집기: 접힌 선에 대한 거울상
+  const k = 2 * (mx * nx + my * ny);
+  curl.flap.style.transform = `matrix(${(1 - 2 * nx * nx).toFixed(5)},${(-2 * nx * ny).toFixed(5)},${(-2 * nx * ny).toFixed(5)},${(1 - 2 * ny * ny).toFixed(5)},${(k * nx).toFixed(2)},${(k * ny).toFixed(2)})`;
+  // 접힌 선을 따라가는 그늘 띠 (선에서 귀퉁이 쪽으로 w 만큼)
+  const L = 2 * (W + H), w = clamp(d * 0.3, 0, 70), deg = Math.atan2(ny, nx) * 180 / Math.PI;
+  const band = `translate(${mx.toFixed(2)}px,${my.toFixed(2)}px) rotate(${deg.toFixed(3)}deg) translate(0,${-L / 2}px)`;
+  for (const b of [curl.cast.firstChild, curl.flap.firstChild]) { b.style.width = w.toFixed(1) + 'px'; b.style.height = L + 'px'; b.style.transform = band; }
+  curl.wrap.style.filter = `drop-shadow(0 0 ${clamp(d * 0.08, 0, 12).toFixed(1)}px rgba(0,0,0,${clamp(d / 200, 0, 0.3).toFixed(3)}))`;
 }
 function setAngle(a) {
   if (flip) flip.angle = a;
-  if (strips) placeStrips(-a / 180);
-  $('#under .dim').style.opacity = strips ? (Math.max(0, 1 + a / 180) * 0.9).toFixed(3) : '0';
+  if (curl && flip) placeCurl(-a / 180);
 }
 function startFlip(dir, gy = 0.8) {      // gy: 잡은 높이 (0 = 맨 위, 1 = 맨 아래)
   if (dir > 0 && cur >= pages.length - 1) { toast('마지막 쪽입니다'); return false; }
   if (dir < 0 && cur <= 0) { toast('첫 쪽입니다'); return false; }
-  flip = { dir, angle: 0, lift: clamp((gy - 0.5) * 2.4, -1, 1) };
+  gy = clamp(gy, 0, 1);
+  flip = { dir, angle: 0, ay: gy * $('#stage').clientHeight, lift: clamp((gy - 0.5) * 2.4, -1, 1), dy: 0 };
   const under = $('#under');
   renderInto(under, dir > 0 ? cur + 1 : cur); under.style.visibility = 'visible';
-  buildStrips(dir > 0 ? cur : cur - 1);
-  const org = flip.lift >= 0 ? '0 0' : '0 100%';      // 잡은 쪽 반대편 끝을 축으로
-  strips.els.forEach(el => { el.style.transformOrigin = org; });
-  $('#top').style.visibility = 'hidden';
+  if (dir < 0) renderInto($('#top'), cur - 1);         // 되넘길 때는 앞 쪽이 왼쪽에서 펴져 온다
+  buildCurl();
   setAngle(dir > 0 ? 0 : -180);
   clearSel(); $('#lpmenu').hidden = true;
   return true;
 }
-function dragFlip(dx) {
-  const W = $('#stage').clientWidth * 0.9;
+const FLIP_W = 1.3;      // 손가락이 쪽 너비의 1.3배를 가면 다 넘어간다 (종이 귀퉁이가 손가락보다 조금 앞서 감)
+function dragFlip(dx, dy) {
+  const W = $('#stage').clientWidth * FLIP_W;
+  flip.dy = dy;
   if (flip.dir > 0) setAngle(-180 * clamp(-dx / W, 0, 1));
   else setAngle(-180 + 180 * clamp(dx / W, 0, 1));
 }
@@ -497,15 +505,13 @@ let animating = false;
 /* 놓은 뒤: 손가락 속도를 이어받아 부드럽게 가라앉는다 (튀지 않는 용수철). 처음에 휙 지나가지 않게 속도에 위 한계를 둔다 */
 function animateAngle(from, to, done, v0 = 0) {     // v0: 놓을 때 속도 (도/초)
   animating = true;
-  const w = 7.5;
+  const w = 11;
   let x = from - to, v = clamp(v0, -520, 520), last = performance.now();
-  // 왼쪽으로 다 넘어간 쪽은 화면 밖이라 안 보인다 — 거기서 끝내야 다음 쪽을 바로 넘길 수 있다
-  const near = to <= -180 && $('#book').getBoundingClientRect().left < 30 ? 25 : 1.2;
   const step = now => {
     const dt = Math.min(0.034, (now - last) / 1000); last = now;
     const c2 = v + w * x, e = Math.exp(-w * dt), nx = (x + c2 * dt) * e;
     v = (c2 - w * (x + c2 * dt)) * e;
-    if (Math.abs(nx) < near && (near > 2 || Math.abs(v) < 30) ||nx * (from - to) < 0) { setAngle(to); animating = false; done(); return; }
+    if (Math.abs(nx) < 2.5 || nx * (from - to) < 0) { setAngle(to); animating = false; done(); return; }
     x = nx;
     setAngle(clamp(to + x, -180, 0));
     requestAnimationFrame(step);
@@ -670,7 +676,7 @@ window.addEventListener('pointermove', e => {
     else if (Math.abs(dy) > Math.abs(dx)) { g.mode = 'none'; return; }    // 위아래로 밀기는 아무 일 없음
     else return;
   }
-  if (g.mode === 'flip') dragFlip(dx);
+  if (g.mode === 'flip') dragFlip(dx, dy);
   if (g.mode === 'roll') moveRoll(e.clientY - g.y0);
 });
 
@@ -730,7 +736,7 @@ function pointerEnd(e) {
     const W = stage.clientWidth;
     const prog = flip.dir > 0 ? -dx / W : dx / W;
     const fast = flip.dir > 0 ? v < -0.35 : v > 0.35;
-    endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast), v * 1000 * 180 / (W * 0.9));
+    endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast), v * 1000 * 180 / (W * FLIP_W));
   } else if (g.mode === 'roll') {
     endRoll(e.type !== 'pointercancel');
   } else if (g.mode === 'pending' && !g.longFired && e.type !== 'pointercancel') {
@@ -831,7 +837,6 @@ function sizeStage() {
   bk.style.width = (w + ROOM_L + ROOM_R) + 'px';
   sg.style.left = ROOM_L + 'px'; sg.style.top = ROOM_T + 'px';
   sg.style.width = w + 'px';
-  sg.style.perspective = Math.round(w * 4) + 'px';   // 쪽 너비에 맞춰 원근 — 넓은 화면에서도 종이 한 장 두께로
   sg.style.height = (bk.clientHeight - ROOM_T - ROOM_B) + 'px';
   clipPages();
 }
@@ -879,6 +884,7 @@ async function showLibrary() {
   viewTick(null);
   if (st) { clearTimeout(saveT); await dbPut('state', st); }
   book = null; st = null; pages = [];
+  localStorage.removeItem('txtbook.last');          // 책꽂이로 나왔으면 다음에도 책꽂이부터
   $('#reader').hidden = true; $('#library').hidden = false; closePanel(); clearSel();
   const metas = await dbAll('meta'), states = await dbAll('state');
   const sMap = new Map(states.map(s => [s.id, s]));
@@ -966,6 +972,7 @@ async function openBook(id) {
   if (!(history.state && history.state.book)) history.pushState({ book: id }, '');
   const [m, t, s] = await Promise.all([dbGet('meta', id), dbGet('text', id), dbGet('state', id)]);
   book = { id, title: m.title, paras: t.paras };
+  localStorage.setItem('txtbook.last', id);          // 나갔다 다시 들어오면 이 책부터
   st = Object.assign({ id, pos: 0, read: [], bms: [], hls: [], opened: Date.now() }, s || {});
   loadBookText();
   $('#library').hidden = true; $('#reader').hidden = false;
@@ -1287,7 +1294,12 @@ document.addEventListener('visibilitychange', () => {
   db = await openDB();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
-  await showLibrary();
+  // 보던 책이 있으면 책꽂이를 거치지 않고 바로 그 자리로. 공유로 받은 파일이 있을 때는 책꽂이부터
+  const last = localStorage.getItem('txtbook.last');
+  if (last && !location.search && await dbGet('meta', last).catch(() => null)) {
+    if (history.state) history.replaceState(null, '');     // 새로 고침 뒤에도 「‹ 책꽂이」 · 뒤로 키가 책꽂이로 가게
+    try { await openBook(last); } catch { await showLibrary(); }
+  } else await showLibrary();
   takeInbox();
 })();
 

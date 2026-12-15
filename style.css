@@ -54,28 +54,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #reader { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; }
 #book { position: relative; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 #bed { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#stage { position: absolute; perspective: 1600px; perspective-origin: 30% 50%; touch-action: none; }
-#strips { position: absolute; inset: 0; z-index: 3; transform-style: preserve-3d; pointer-events: none; }
-.strip { position: absolute; top: 0; left: 0; height: 100%; transform-origin: 0 50%; transform-style: preserve-3d; outline: 1px solid transparent; }
-.strip .sf, .strip .sb { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.strip .sb { transform: rotateY(180deg); background: var(--page); }
-.strip .mv { position: absolute; top: 0; bottom: 0; }
-.strip .mv > .page { position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--page); background-image: var(--grain, none); }
-
-.strip .mv > .page::after { content: ''; position: absolute; inset: 0;
-  background: linear-gradient(to right, #00000020 0, #0000000c 1px, #00000006 1.2%, #0000 3%); }
-.strip .sh { position: absolute; inset: 0; }
-.leaf { position: absolute; inset: 0; transform-origin: left center; transform-style: preserve-3d; will-change: transform; }
-.leaf .page, .leaf .back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+#stage { position: absolute; touch-action: none; }
+/* 접어 넘김: 걷힌 자리의 그늘(.cast)과 뒤집혀 얹힌 종이 뒷면(.flap) */
+#curl { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+#curl .cast, #curl .lift, #curl .flap { position: absolute; inset: 0; }
+#curl .flap { transform-origin: 0 0; background-color: var(--back); background-image: var(--grain, none); }
+#curl i { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#curl .cast i { background: linear-gradient(to right, #0000003d, #00000014 35%, #0000); }
+#curl .flap i { background: linear-gradient(to right, #0000002e, #0000000a 30%, #ffffff24 60%, #0000); }
+.leaf { position: absolute; inset: 0; }
+.leaf .page { position: absolute; inset: 0; }
 .leaf .page { background-color: var(--page); background-image: var(--grain, none); transition: background-color .25s; }
 
 body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .leaf .page::after { content: ''; position: absolute; inset: 0; pointer-events: none;   /* 제본 쪽 그늘 */
   background: linear-gradient(to right, #00000020 0, #0000000c 1px, #00000006 1.2%, #0000 3%); }
-.leaf .back { transform: rotateY(180deg); background: linear-gradient(to left, var(--back), var(--page)); }
-.leaf .shade, .leaf .dim { position: absolute; inset: 0; pointer-events: none; opacity: 0; backface-visibility: hidden; }
-#top .shade { background: linear-gradient(to left, #0007, #0000 60%); }
-#under .dim { background: linear-gradient(to right, #0006, #0000 45%); }
 #under { z-index: 1; visibility: hidden; }
 #top { z-index: 2; }
 
