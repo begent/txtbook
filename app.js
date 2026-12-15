@@ -731,12 +731,14 @@ function pointerEnd(e) {
   }
   const dx = e.clientX - g.x0;
   if (g.mode === 'flip') {
-    const h = g.hist, [t1, x1] = h[0], [t2, x2] = h[h.length - 1];
+    const h = g.hist, [t2, x2] = h[h.length - 1], [t1, x1] = h.find(([t]) => t2 - t <= 90) || h[0];   // 놓기 직전 움직임만 본다
     const v = (x2 - x1) / Math.max(1, t2 - t1);                       // px/ms
     const W = stage.clientWidth;
     const prog = flip.dir > 0 ? -dx / W : dx / W;
-    const fast = flip.dir > 0 ? v < -0.35 : v > 0.35;
-    endFlip(e.type !== 'pointercancel' && (prog > 0.28 || fast), v * 1000 * 180 / (W * FLIP_W));
+    const vf = flip.dir > 0 ? -v : v;                                  // 넘기는 쪽으로의 속도
+    // 살짝만 당겨도 넘어간다 (엄지로 조금 끄는 정도). 되돌리려면 반대쪽으로 다시 밀다가 놓는다
+    const go = vf > 0.35 || (prog * W > 22 && vf > -0.08);
+    endFlip(e.type !== 'pointercancel' && go, v * 1000 * 180 / (W * FLIP_W));
   } else if (g.mode === 'roll') {
     endRoll(e.type !== 'pointercancel');
   } else if (g.mode === 'pending' && !g.longFired && e.type !== 'pointercancel') {
