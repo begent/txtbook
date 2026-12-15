@@ -28,7 +28,9 @@
   <ul id="books"></ul>
   <p id="empty" class="hint">아래 ＋ 로 txt · PDF · EPUB · 워드(docx) 파일을 열면 여기에 꽂힙니다. 책과 읽은 위치는 이 폰 안에만 저장됩니다.</p>
   <button id="fab" class="btn" aria-label="파일 찾기">+</button>
-  <input type="file" id="file" accept=".txt,.md,.text,.csv,.log,.pdf,.epub,.docx,.html,.htm,.xhtml,text/plain,application/pdf,application/epub+zip" hidden>
+  <input type="file" id="file" accept=".txt,.md,.text,.csv,.log,.pdf,.epub,.docx,.html,.htm,.xhtml,text/plain,application/pdf,application/epub+zip" multiple hidden>
+  <input type="file" id="folder" webkitdirectory multiple hidden>
+  <div id="addSheet" hidden><div class="sheet"><button data-act="files">📄 파일 고르기 <small>여러 개 한꺼번에</small></button><button data-act="folder">📁 폴더 통째로 <small>안에 있는 책을 모두</small></button></div></div>
 </section>
 
 <!-- 리더 -->

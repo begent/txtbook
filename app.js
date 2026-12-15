@@ -1151,22 +1151,35 @@ async function importBuffer(buf, name) { return saveBook(cleanText(decode(buf)),
   fab.addEventListener('pointerup', () => {
     if (!d) return;
     fab.classList.remove('drag');
-    if (d.moved) localStorage.setItem('txtbook.fab', JSON.stringify(d.p)); else $('#file').click();
+    if (d.moved) localStorage.setItem('txtbook.fab', JSON.stringify(d.p)); else pickBooks();
     d = null;
   });
   fab.addEventListener('pointercancel', () => { d = null; fab.classList.remove('drag'); });
   addEventListener('resize', () => { const r = fab.getBoundingClientRect(); if (fab.style.left) place(r.left, r.top); });
 })();
-$('#file').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  toast('글을 뽑는 중…');
-  try {
-    const r = await readAny(f);
-    const id = await saveBook(r.paras, f.name, r.size, r.title);
-    openBook(id);
-  } catch (err) { console.error(err); toast(err.message || '열 수 없는 파일입니다'); }
+/* ＋ : 폴더 고르기를 이 브라우저가 할 수 있으면 「파일 / 폴더」를 묻고, 못 하면 바로 파일 고르기(여러 개) */
+const canFolder = 'webkitdirectory' in document.createElement('input');
+function pickBooks() { if (canFolder) $('#addSheet').hidden = false; else $('#file').click(); }
+$('#addSheet').onclick = e => {
+  const act = e.target.closest('button')?.dataset.act;
+  $('#addSheet').hidden = true;
+  if (act === 'files') $('#file').click(); else if (act === 'folder') $('#folder').click();
 };
+const BOOK_EXT = /\.(txt|md|text|csv|log|pdf|epub|docx|html?|xhtml)$/i;
+async function importFiles(list) {
+  const files = [...list].filter(f => BOOK_EXT.test(f.name));
+  if (!files.length) { toast('읽을 수 있는 책 파일이 없습니다 (txt · PDF · EPUB · docx · HTML)'); return; }
+  let ok = 0, last = null; const bad = [];
+  for (const [i, f] of files.entries()) {
+    toast(files.length > 1 ? `책 꽂는 중… ${i + 1} / ${files.length}` : '글을 뽑는 중…');
+    try { const r = await readAny(f); last = await saveBook(r.paras, f.name, r.size, r.title); ok++; }
+    catch (err) { console.error(f.name, err); bad.push(f.name); }
+  }
+  if (files.length === 1 && last) { openBook(last); return; }
+  await showLibrary();
+  toast(`${ok}권 꽂았습니다` + (bad.length ? ` · ${bad.length}개는 못 읽음` : ''));
+}
+for (const id of ['#file', '#folder']) $(id).onchange = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) importFiles(l); };
 $('#toLib').onclick = () => history.state && history.state.book ? history.back() : showLibrary();
 function showUI(on) {
   $('#reader').classList.toggle('ui', on);
