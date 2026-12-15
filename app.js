@@ -885,17 +885,66 @@ function saveState() {
 }
 
 /* ───────── 서재 ───────── */
+let libDir = '';                       // 책장에서 지금 보고 있는 폴더 ('' = 맨 위)
+const inDir = (d, base) => !base || d === base || d.startsWith(base + '/');
+function goDir(d) {
+  if (d) history.pushState({ lib: d }, ''); else if (history.state && history.state.lib) history.replaceState(null, '');
+  libDir = d; showLibrary(); $('#library').scrollTop = 0;
+}
+function drawLibHead() {
+  const h = $('#library header h1'), up = $('#libUp');
+  up.hidden = !libDir;
+  h.textContent = libDir ? '📁 ' + libDir.split('/').pop() : '책장';
+  h.title = libDir ? '책장 / ' + libDir.split('/').join(' / ') : '';
+}
+/* 크롬은 손가락이 닿기 전에 쌓은 방문 기록은 뒤로 키가 건너뛴다(앱을 열자마자 책이 뜬 경우 → 사이트 밖으로 나감).
+   그럴 땐 처음 만질 때 쌓는다 */
+let pendingPush = null;
+function pushWhenTouched(state) {
+  const ua = navigator.userActivation;
+  if (!ua || ua.isActive) { history.pushState(state, ''); return; }
+  pendingPush = state;
+}
+for (const t of ['pointerup', 'touchend', 'keydown', 'click'])
+  addEventListener(t, () => { if (pendingPush && book) { history.pushState(pendingPush, ''); } pendingPush = null; }, true);
 async function showLibrary() {
   viewTick(null);
   if (st) { clearTimeout(saveT); await dbPut('state', st); }
   book = null; st = null; pages = [];
   document.documentElement.classList.remove('resume');
   $('#reader').hidden = true; $('#library').hidden = false; closePanel(); clearSel();
-  const metas = await dbAll('meta'), states = await dbAll('state');
+  const all = await dbAll('meta'), states = await dbAll('state');
   const sMap = new Map(states.map(s => [s.id, s]));
-  metas.sort((a, b) => ((sMap.get(b.id)?.opened || b.added) - (sMap.get(a.id)?.opened || a.added)));
+  const recent = m => sMap.get(m.id)?.opened || m.added;
+  all.sort((a, b) => recent(b) - recent(a));
+  // 지금 폴더(libDir)에 바로 든 책, 그리고 한 단계 아래 폴더들
+  if (libDir && !all.some(m => inDir(m.dir || '', libDir))) libDir = '';     // 다 지워진 폴더면 맨 위로
+  const metas = all.filter(m => (m.dir || '') === libDir);
+  const subs = new Map();
+  for (const m of all) {
+    const d = m.dir || '';
+    if (d === libDir || !inDir(d, libDir)) continue;
+    const name = d.slice(libDir ? libDir.length + 1 : 0).split('/')[0];
+    const f = subs.get(name) || subs.set(name, { name, ids: [], last: 0 }).get(name);
+    f.ids.push(m.id); f.last = Math.max(f.last, recent(m));
+  }
+  drawLibHead();
   const ul = $('#books'); ul.innerHTML = '';
-  $('#empty').hidden = metas.length > 0;
+  $('#empty').hidden = all.length > 0;
+  // 폴더: 책 상자. 누르면 들어가고, 길게 누르면 안의 책을 모두 고른다
+  for (const f of [...subs.values()].sort((a, b) => b.last - a.last)) {
+    const li = document.createElement('li');
+    li.className = 'spine folder';
+    li.innerHTML = `<div class="bk box"><b>${esc(f.name)}</b><small>${f.ids.length}권</small></div>`;
+    li.title = `📁 ${f.name} · ${f.ids.length}권`;
+    if (f.ids.every(id => picked.has(id))) li.classList.add('picked');
+    let t = null, longed = false;
+    li.onpointerdown = () => { longed = false; t = setTimeout(() => { longed = true; if (navigator.vibrate) navigator.vibrate(20); const on = !f.ids.every(id => picked.has(id)); f.ids.forEach(id => on ? picked.add(id) : picked.delete(id)); togglePick(null, false); showLibrary(); }, 550); };
+    li.onpointerup = li.onpointerleave = li.onpointercancel = () => clearTimeout(t);
+    li.oncontextmenu = e => e.preventDefault();
+    li.onclick = () => { if (longed) return; if (picked.size) { const on = !f.ids.every(id => picked.has(id)); f.ids.forEach(id => on ? picked.add(id) : picked.delete(id)); togglePick(null, false); showLibrary(); return; } goDir(libDir ? libDir + '/' + f.name : f.name); };
+    ul.appendChild(li);
+  }
   // 책꽂이: 책등이 선반에 꽂힌다. 두께 = 글 양, 높이·색은 책마다 고정, 아래 띠 = 읽은 만큼
   const COLORS = ['#7a2e2e', '#2f4a6b', '#3f5e3a', '#6b4f2a', '#4a3a6b', '#2d5a5a', '#8a5a2b', '#5a2f4a', '#3b3b3b', '#6b2f2f'];
   for (const m of metas) {
@@ -974,7 +1023,7 @@ async function takeInbox() {
 }
 
 async function openBook(id) {
-  if (!(history.state && history.state.book)) history.pushState({ book: id }, '');
+  if (!(history.state && history.state.book)) pushWhenTouched({ book: id, lib: libDir });
   const [m, t, s] = await Promise.all([dbGet('meta', id), dbGet('text', id), dbGet('state', id)]);
   book = { id, title: m.title, paras: t.paras };
   localStorage.setItem('txtbook.last', id);          // 다음에 열면 책꽂이를 거치지 않고 이 책부터
@@ -1117,13 +1166,14 @@ async function readAny(f) {
   return { ...r, size: buf.byteLength };
 }
 
-async function saveBook(paras, name, size, title) {
+async function saveBook(paras, name, size, title, dir) {
   title = (title || name.replace(/\.[^.]+$/, '')).trim() || '제목 없음';
   const chars = paras.reduce((n, p) => n + p.t.length + 1, 0);
   const key = name.replace(/\.txt$/i, '');               // 예전 txt 책과 같은 id
   const id = 'b' + Array.from(key + '|' + size).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
   const old = await dbGet('meta', id);
-  await dbPut('meta', { id, title, chars, added: old ? old.added : Date.now() });
+  if (dir == null) dir = old ? old.dir || '' : '';
+  await dbPut('meta', { id, title, chars, dir, added: old ? old.added : Date.now() });
   await dbPut('text', { id, paras });
   return id;
 }
@@ -1172,7 +1222,9 @@ async function importFiles(list) {
   let ok = 0, last = null; const bad = [];
   for (const [i, f] of files.entries()) {
     toast(files.length > 1 ? `책 꽂는 중… ${i + 1} / ${files.length}` : '글을 뽑는 중…');
-    try { const r = await readAny(f); last = await saveBook(r.paras, f.name, r.size, r.title); ok++; }
+    const rel = (f.webkitRelativePath || '').split('/').slice(0, -1).join('/');
+    const dir = [libDir, rel].filter(Boolean).join('/');
+    try { const r = await readAny(f); last = await saveBook(r.paras, f.name, r.size, r.title, dir); ok++; }
     catch (err) { console.error(f.name, err); bad.push(f.name); }
   }
   if (files.length === 1 && last) { openBook(last); return; }
@@ -1181,6 +1233,7 @@ async function importFiles(list) {
 }
 for (const id of ['#file', '#folder']) $(id).onchange = e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) importFiles(l); };
 $('#toLib').onclick = () => history.state && history.state.book ? history.back() : showLibrary();
+$('#libUp').onclick = () => history.state && history.state.lib === libDir && libDir ? history.back() : goDir(libDir.split('/').slice(0, -1).join('/'));
 function showUI(on) {
   $('#reader').classList.toggle('ui', on);
   if (on) { clearSel(); $('#lpmenu').hidden = true; }      // 툴바가 뜨면 고른 글 · 길게 누르기 메뉴는 치운다
@@ -1204,7 +1257,13 @@ function showUI(on) {
   bar.addEventListener('pointerup', () => { by = null; });
 })();
 /* 폰의 뒤로 키 = 책꽂이로 */
-addEventListener('popstate', () => { if (book) showLibrary(); });
+// 뒤로 키: 책 → 그 책이 있던 폴더 → 위 폴더 → … → 맨 위 책장 → 사이트 밖
+addEventListener('popstate', () => {
+  const s = history.state || {};
+  if (s.book && book) return;
+  libDir = s.lib || '';
+  showLibrary();
+});
 
 // 두드릴 때 브라우저가 단어를 골라 검색 창을 띄우는 것(크롬 「터치하여 검색」)을 막는다. 길게 눌러 고른 글은 그대로 둔다
 stage.addEventListener('touchend', e => { if (!selRange() && e.cancelable) e.preventDefault(); }, { passive: false });
@@ -1353,7 +1412,9 @@ document.addEventListener('visibilitychange', () => {
   // 보던 책이 있으면 책꽂이를 거치지 않고 바로 그 자리로. 공유로 받은 파일이 있을 때는 책꽂이부터
   const last = localStorage.getItem('txtbook.last');
   if (last && !location.search && await dbGet('meta', last).catch(() => null)) {
-    if (history.state) history.replaceState(null, '');     // 새로 고침 뒤에도 「‹ 책꽂이」 · 뒤로 키가 책꽂이로 가게
+    // 그 책이 든 폴더를 바닥 자리로 깔아 두고 책을 연다 — 뒤로 키를 누르면 그 폴더 책장으로
+    libDir = (await dbGet('meta', last)).dir || '';
+    history.replaceState(libDir ? { lib: libDir } : null, '');
     try { await openBook(last); } catch { await showLibrary(); }
   } else await showLibrary();
   takeInbox();
