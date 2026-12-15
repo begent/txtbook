@@ -3,7 +3,7 @@
   "short_name": "책장",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#e9e3d6",
   "theme_color": "#e9e3d6",

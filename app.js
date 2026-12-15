@@ -447,7 +447,10 @@ function placeCurl(p) {               // p: 0 = 오른쪽에 펴짐, 1 = 왼쪽�
   const px = W - 2 * W * p, wgt = Math.pow(Math.sin(Math.PI * clamp(p, 0, 1)), 0.6);
   // 제본에 묶여 있으니 잡은 점은 제본 위·아래 끝에서 원래 거리보다 멀어질 수 없다 (종이가 찢어지지 않게)
   const lo = H - Math.sqrt(Math.max(0, W * W + (H - ay) * (H - ay) - px * px)), hi = Math.sqrt(Math.max(0, W * W + ay * ay - px * px));
-  const py = clamp(ay + (flip.dy * 1.2 - flip.lift * 0.45 * W) * wgt, lo, hi);
+  // 접히는 각도 = 끄는 방향. 손가락이 간 방향 그대로 종이 귀퉁이가 따라오고(위로 끌면 가파르게, 옆으로 끌면 곧게,
+  // 아래로 끌면 반대로 기운다), 거기에 잡은 높이만큼 기본 기울기를 더한다. 다 넘어갈 즈음엔 둘 다 사라져 반듯이 눕는다
+  const follow = p < 0.5 ? 1 : wgt;
+  const py = clamp(ay + flip.dy * (2 / FLIP_W) * follow - flip.lift * 0.4 * W * wgt, lo, hi);
   const d = Math.hypot(ax - px, ay - py);
   if (d < 1) { curl.el.style.visibility = 'hidden'; top.style.clipPath = ''; return; }
   curl.el.style.visibility = '';
@@ -474,7 +477,7 @@ function startFlip(dir, gy = 0.8) {      // gy: 잡은 높이 (0 = 맨 위, 1 = 
   if (dir > 0 && cur >= pages.length - 1) { toast('마지막 쪽입니다'); return false; }
   if (dir < 0 && cur <= 0) { toast('첫 쪽입니다'); return false; }
   gy = clamp(gy, 0, 1);
-  flip = { dir, angle: 0, ay: gy * $('#stage').clientHeight, lift: clamp((gy - 0.5) * 2.4, -1, 1), dy: 0 };
+  flip = { dir, angle: 0, ay: gy * $('#stage').clientHeight, lift: clamp((gy - 0.5) * 3.4, -1, 1), dy: 0 };     // 아래 · 위 5분의 1 안쪽이면 귀퉁이를 잡은 것과 같다
   const under = $('#under');
   renderInto(under, dir > 0 ? cur + 1 : cur); under.style.visibility = 'visible';
   if (dir < 0) renderInto($('#top'), cur - 1);         // 되넘길 때는 앞 쪽이 왼쪽에서 펴져 온다
@@ -886,7 +889,6 @@ async function showLibrary() {
   viewTick(null);
   if (st) { clearTimeout(saveT); await dbPut('state', st); }
   book = null; st = null; pages = [];
-  localStorage.removeItem('txtbook.last');          // 책꽂이로 나왔으면 다음에도 책꽂이부터
   $('#reader').hidden = true; $('#library').hidden = false; closePanel(); clearSel();
   const metas = await dbAll('meta'), states = await dbAll('state');
   const sMap = new Map(states.map(s => [s.id, s]));
@@ -974,7 +976,8 @@ async function openBook(id) {
   if (!(history.state && history.state.book)) history.pushState({ book: id }, '');
   const [m, t, s] = await Promise.all([dbGet('meta', id), dbGet('text', id), dbGet('state', id)]);
   book = { id, title: m.title, paras: t.paras };
-  localStorage.setItem('txtbook.last', id);          // 나갔다 다시 들어오면 이 책부터
+  localStorage.setItem('txtbook.last', id);          // 다음에 열면 책꽂이를 거치지 않고 이 책부터
+  goFull();
   st = Object.assign({ id, pos: 0, read: [], bms: [], hls: [], opened: Date.now() }, s || {});
   loadBookText();
   $('#library').hidden = true; $('#reader').hidden = false;
@@ -1179,6 +1182,24 @@ function showUI(on) { $('#reader').classList.toggle('ui', on); }
 })();
 /* 폰의 뒤로 키 = 책꽂이로 */
 addEventListener('popstate', () => { if (book) showLibrary(); });
+
+/* 읽는 동안은 전체 화면 — 폰 아래 막대(뒤로 · 홈)와 주소창을 숨긴다. 브라우저가 손짓(누르기) 때만 허락하므로
+   책을 고를 때, 그리고 곧바로 책이 열린 경우엔 쪽을 처음 건드릴 때 켠다. 아이폰 사파리는 이 기능이 없다.
+   전체 화면에서 폰 뒤로 키는 전체 화면만 풀고 끝나므로, 풀리면 책꽂이로 보낸다 */
+const inFull = () => !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
+function goFull() {
+  const el = document.documentElement;
+  if (inFull() || !el.requestFullscreen) return;
+  try { el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch { }
+}
+stage.addEventListener('pointerup', goFull);
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement || !book) return;
+  setTimeout(() => {          // 다른 앱으로 나가며 풀린 것은 뒤로 키가 아니다
+    if (document.fullscreenElement || !book || document.hidden || !document.hasFocus()) return;
+    if (history.state && history.state.book) history.back(); else showLibrary();
+  }, 250);
+});
 $('#bmBtn').onclick = () => openPanel();
 $('#statBtn').onclick = () => openStats();
 $('#closeStats').onclick = () => { $('#stats').hidden = true; };
