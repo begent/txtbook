@@ -113,9 +113,11 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 #bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
 #bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
 /* 위 가운데 손잡이 */
-#grab { position: fixed; top: calc(env(safe-area-inset-top) + 22px); left: 50%; transform: translateX(-50%); z-index: 9; width: 80px; height: 22px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none; cursor: pointer; }
-#grab i { display: block; width: 22px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; }
+#grab { position: fixed; top: calc(env(safe-area-inset-top) + 9px); left: 50%; transform: translateX(-50%); z-index: 9; width: 58px; height: 16px; border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; touch-action: none; cursor: pointer; }
+#grab::after { content: ''; position: absolute; inset: -9px -24px -12px; }      /* 누르는 자리는 보이는 것보다 넓게 */
+#grab i { display: block; width: 26px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .6; }
 #reader.ui #grab { opacity: 0; pointer-events: none; }
 #slider { flex: 1; min-width: 60px; margin: 0 6px; height: 20px; background: none; -webkit-appearance: none; appearance: none; }
 #slider::-webkit-slider-runnable-track { height: 2px; background: var(--line); border-radius: 1px; }

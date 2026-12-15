@@ -15,7 +15,7 @@ const fontOf = id => FONT_LIST.find(f => f.id === id) || FONT_LIST[0];
 const THEMES = ['day', 'paper', 'sepia', 'warm', 'night'];
 const THEME_ICON = { day: '☀', paper: '📄', sepia: '☕', warm: '🕯', night: '🌙' };
 const THEME_NAME = { day: '낮', paper: '종이(킨들)', sepia: '세피아', warm: '어두운 곳 · 따뜻한 조명', night: '밤' };
-const PAD = { l: 16, r: 12, t: 22, b: 26 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게
+const PAD = { l: 16, r: 12, t: 34, b: 26 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게, 위는 손잡이 자리
 const CURVE = 0;       // 위아래 가장자리는 곧게 (네 귀퉁이 모두 똑같이)
 const ROOM_L = 5, ROOM_R = 4, ROOM_T = 0, ROOM_B = 0;     // 책 둘레: 왼쪽 제본 · 오른쪽 두께는 얇은 선만
 
@@ -1309,9 +1309,28 @@ $('#slider').onchange = e => { cur = +e.target.value - 1; render(); saveState();
 $('#fontSheet').onclick = e => { if (e.target.id === 'fontSheet') $('#fontSheet').hidden = true; };
 
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(relayout, 150); });
+/* 새 판 확인: 홈 화면에 설치한 앱은 새로 고침 단추가 없고 뒤에 계속 살아 있어서 옛 판이 남는다.
+   앱으로 돌아올 때마다 올라가 있는 파일이 바뀌었는지 보고, 바뀌었으면 다시 연다 (보던 쪽으로 돌아온다) */
+let verTag = null;
+async function checkUpdate() {
+  if (location.protocol === 'file:') return;
+  try {
+    const tags = await Promise.all(['./', 'app.js', 'style.css'].map(async u => {
+      const r = await fetch(u, { method: 'HEAD', cache: 'no-store' });
+      return r.ok ? (r.headers.get('etag') || r.headers.get('last-modified') || '').replace(/^W\//, '').replace(/-gzip/, '') : null;
+    }));
+    if (tags.some(t => !t)) return;
+    const t = tags.join('|');
+    if (verTag === null) { verTag = t; return; }
+    if (t === verTag) return;
+    if (st) { viewTick(null); await dbPut('state', st); }
+    location.reload();
+  } catch { }
+}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (st) { viewTick(null); dbPut('state', st); } }
   else if (book && !$('#reader').hidden) view = { page: cur, t: performance.now() };
+  if (!document.hidden) checkUpdate();
 });
 
 (async () => {
@@ -1326,6 +1345,7 @@ document.addEventListener('visibilitychange', () => {
     try { await openBook(last); } catch { await showLibrary(); }
   } else await showLibrary();
   takeInbox();
+  checkUpdate();
 })();
 
 window.__txtbook = { importBuffer, openBook, cleanText, decode, readAny, saveBook };
