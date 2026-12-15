@@ -112,6 +112,9 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
 #bar { top: 0; bottom: auto; gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }   /* 예전 화면 파일이 남아 있어도 항상 위에 */
 #bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
 #bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
+/* 툴바가 열려 있는 동안 쪽을 덮는 막: 다음 누르기는 툴바 닫기만 한다 (넘김 · 글 선택 · 길게 누르기 없음) */
+#scrim { position: fixed; inset: 0; z-index: 8; display: none; touch-action: none; }
+#reader.ui #scrim { display: block; }
 /* 위 가운데 손잡이 */
 #grab { position: fixed; top: calc(env(safe-area-inset-top) + 9px); left: 50%; transform: translateX(-50%); z-index: 9; width: 58px; height: 16px; border-radius: 8px;
   background: color-mix(in srgb, var(--ink) 11%, transparent);

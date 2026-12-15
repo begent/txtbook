@@ -756,7 +756,8 @@ function onTap(e) {
   if (g.hadSel) { clearSel(); return; }
   const now = performance.now();
   if (!$('#lpmenu').hidden) { $('#lpmenu').hidden = true; return; }
-  showUI(!$('#reader').classList.contains('ui'));     // 한 번 두드리기 = 메뉴 보이기/숨기기 (두 번 두드리기 기능 없음)
+  if (fullAsked) { fullAsked = false; return; }     // 이번 두드리기로 전체 화면이 켜졌으면 그것만 한다 (툴바는 그다음 두드리기부터)
+  showUI(true);                  // 한 번 두드리기 = 툴바 열기. 닫기는 열린 뒤 아무 데나 누르기 (#scrim)
 }
 
 function onLong() {
@@ -1169,7 +1170,16 @@ $('#file').onchange = async e => {
   } catch (err) { console.error(err); toast(err.message || '열 수 없는 파일입니다'); }
 };
 $('#toLib').onclick = () => history.state && history.state.book ? history.back() : showLibrary();
-function showUI(on) { $('#reader').classList.toggle('ui', on); }
+function showUI(on) {
+  $('#reader').classList.toggle('ui', on);
+  if (on) { clearSel(); $('#lpmenu').hidden = true; }      // 툴바가 뜨면 고른 글 · 길게 누르기 메뉴는 치운다
+}
+/* 툴바가 열린 동안: 쪽 어디를 눌러도 툴바만 닫힌다 */
+(() => {
+  const sc = $('#scrim');
+  sc.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); showUI(false); });
+  for (const t of ['click', 'contextmenu', 'touchend']) sc.addEventListener(t, e => e.preventDefault(), { passive: false });
+})();
 /* 위 가운데 손잡이(가로줄 둘): 누르거나 아래로 끌면 위 메뉴가 내려온다 */
 (() => {
   const gr = $('#grab'); let y0 = null;
@@ -1189,12 +1199,19 @@ addEventListener('popstate', () => { if (book) showLibrary(); });
    책을 고를 때, 그리고 곧바로 책이 열린 경우엔 쪽을 처음 건드릴 때 켠다. 아이폰 사파리는 이 기능이 없다.
    전체 화면에서 폰 뒤로 키는 전체 화면만 풀고 끝나므로, 풀리면 책꽂이로 보낸다 */
 const inFull = () => !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
+let fullFailed = false;                // 브라우저가 전체 화면을 거절하면 다시 조르지 않는다
+const wantFull = () => !inFull() && !fullFailed && !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
+let fullAsked = false;                 // 방금 뗀 손가락이 전체 화면을 켰는가
 function goFull() {
-  const el = document.documentElement;
-  if (inFull() || !el.requestFullscreen) return;
-  try { el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch { }
+  fullAsked = false;
+  if (!wantFull()) return;
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;     // 손짓 없이는 브라우저가 거절한다 (앱을 열자마자 책이 뜬 경우)
+  try { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { fullFailed = true; }); fullAsked = true; } catch { fullFailed = true; }
 }
-stage.addEventListener('pointerup', goFull);
+// 쪽을 직접 누른 손가락을 뗄 때만 (툴바를 닫은 누르기 · 손잡이는 전체 화면을 건드리지 않는다)
+stage.addEventListener('pointerup', e => { if (ptrs.has(e.pointerId)) goFull(); });
+// 두드릴 때 브라우저가 단어를 골라 검색 창을 띄우는 것(크롬 「터치하여 검색」)을 막는다. 길게 눌러 고른 글은 그대로 둔다
+stage.addEventListener('touchend', e => { if (!selRange() && e.cancelable) e.preventDefault(); }, { passive: false });
 document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement || !book) return;
   setTimeout(() => {          // 다른 앱으로 나가며 풀린 것은 뒤로 키가 아니다
