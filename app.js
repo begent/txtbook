@@ -15,7 +15,7 @@ const fontOf = id => FONT_LIST.find(f => f.id === id) || FONT_LIST[0];
 const THEMES = ['day', 'paper', 'sepia', 'warm', 'night'];
 const THEME_ICON = { day: '☀', paper: '📄', sepia: '☕', warm: '🕯', night: '🌙' };
 const THEME_NAME = { day: '낮', paper: '종이(킨들)', sepia: '세피아', warm: '어두운 곳 · 따뜻한 조명', night: '밤' };
-const PAD = { l: 16, r: 12, t: 34, b: 26 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게, 위는 손잡이 자리
+const PAD = { l: 16, r: 12, t: 22, b: 26 };   // 글 둘레 — 제본 쪽(왼쪽)만 조금 넓게
 const CURVE = 0;       // 위아래 가장자리는 곧게 (네 귀퉁이 모두 똑같이)
 const ROOM_L = 5, ROOM_R = 4, ROOM_T = 0, ROOM_B = 0;     // 책 둘레: 왼쪽 제본 · 오른쪽 두께는 얇은 선만
 
@@ -756,7 +756,6 @@ function onTap(e) {
   if (g.hadSel) { clearSel(); return; }
   const now = performance.now();
   if (!$('#lpmenu').hidden) { $('#lpmenu').hidden = true; return; }
-  if (fullAsked) { fullAsked = false; return; }     // 이번 두드리기로 전체 화면이 켜졌으면 그것만 한다 (툴바는 그다음 두드리기부터)
   showUI(true);                  // 한 번 두드리기 = 툴바 열기. 닫기는 열린 뒤 아무 데나 누르기 (#scrim)
 }
 
@@ -979,7 +978,6 @@ async function openBook(id) {
   const [m, t, s] = await Promise.all([dbGet('meta', id), dbGet('text', id), dbGet('state', id)]);
   book = { id, title: m.title, paras: t.paras };
   localStorage.setItem('txtbook.last', id);          // 다음에 열면 책꽂이를 거치지 않고 이 책부터
-  goFull();
   st = Object.assign({ id, pos: 0, read: [], bms: [], hls: [], opened: Date.now() }, s || {});
   loadBookText();
   $('#library').hidden = true; $('#reader').hidden = false;
@@ -1180,45 +1178,23 @@ function showUI(on) {
   sc.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); showUI(false); });
   for (const t of ['click', 'contextmenu', 'touchend']) sc.addEventListener(t, e => e.preventDefault(), { passive: false });
 })();
-/* 위 가운데 손잡이(가로줄 둘): 누르거나 아래로 끌면 위 메뉴가 내려온다 */
+/* 오른쪽 아래 손잡이(가로줄 둘): 누르거나 위로 끌면 아래 툴바가 올라온다 */
 (() => {
   const gr = $('#grab'); let y0 = null;
   gr.addEventListener('pointerdown', e => { y0 = e.clientY; e.stopPropagation(); });
-  gr.addEventListener('pointermove', e => { if (y0 !== null && e.clientY - y0 > 12) { showUI(true); y0 = null; } });
+  gr.addEventListener('pointermove', e => { if (y0 !== null && y0 - e.clientY > 12) { showUI(true); y0 = null; } });
   gr.addEventListener('pointerup', () => { if (y0 !== null) showUI(true); y0 = null; });
-  // 위 메뉴를 위로 밀면 다시 숨김
+  // 툴바를 아래로 밀면 다시 숨김
   const bar = $('#bar'); let by = null;
   bar.addEventListener('pointerdown', e => { if (e.target === bar) by = e.clientY; });
-  bar.addEventListener('pointermove', e => { if (by !== null && by - e.clientY > 12) { showUI(false); by = null; } });
+  bar.addEventListener('pointermove', e => { if (by !== null && e.clientY - by > 12) { showUI(false); by = null; } });
   bar.addEventListener('pointerup', () => { by = null; });
 })();
 /* 폰의 뒤로 키 = 책꽂이로 */
 addEventListener('popstate', () => { if (book) showLibrary(); });
 
-/* 읽는 동안은 전체 화면 — 폰 아래 막대(뒤로 · 홈)와 주소창을 숨긴다. 브라우저가 손짓(누르기) 때만 허락하므로
-   책을 고를 때, 그리고 곧바로 책이 열린 경우엔 쪽을 처음 건드릴 때 켠다. 아이폰 사파리는 이 기능이 없다.
-   전체 화면에서 폰 뒤로 키는 전체 화면만 풀고 끝나므로, 풀리면 책꽂이로 보낸다 */
-const inFull = () => !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
-let fullFailed = false;                // 브라우저가 전체 화면을 거절하면 다시 조르지 않는다
-const wantFull = () => !inFull() && !fullFailed && !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
-let fullAsked = false;                 // 방금 뗀 손가락이 전체 화면을 켰는가
-function goFull() {
-  fullAsked = false;
-  if (!wantFull()) return;
-  if (navigator.userActivation && !navigator.userActivation.isActive) return;     // 손짓 없이는 브라우저가 거절한다 (앱을 열자마자 책이 뜬 경우)
-  try { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { fullFailed = true; }); fullAsked = true; } catch { fullFailed = true; }
-}
-// 쪽을 직접 누른 손가락을 뗄 때만 (툴바를 닫은 누르기 · 손잡이는 전체 화면을 건드리지 않는다)
-stage.addEventListener('pointerup', e => { if (ptrs.has(e.pointerId)) goFull(); });
 // 두드릴 때 브라우저가 단어를 골라 검색 창을 띄우는 것(크롬 「터치하여 검색」)을 막는다. 길게 눌러 고른 글은 그대로 둔다
 stage.addEventListener('touchend', e => { if (!selRange() && e.cancelable) e.preventDefault(); }, { passive: false });
-document.addEventListener('fullscreenchange', () => {
-  if (document.fullscreenElement || !book) return;
-  setTimeout(() => {          // 다른 앱으로 나가며 풀린 것은 뒤로 키가 아니다
-    if (document.fullscreenElement || !book || document.hidden || !document.hasFocus()) return;
-    if (history.state && history.state.book) history.back(); else showLibrary();
-  }, 250);
-});
 $('#bmBtn').onclick = () => openPanel();
 $('#statBtn').onclick = () => openStats();
 $('#closeStats').onclick = () => { $('#stats').hidden = true; };

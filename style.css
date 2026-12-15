@@ -107,20 +107,20 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
   background: var(--ui); backdrop-filter: blur(8px); z-index: 10; transition: transform .2s, opacity .2s; }
 .bar.top { top: 0; padding-top: calc(6px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }
 .bar.bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }
-#reader:not(.ui) #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
-/* 위 막대: 한 줄, 낮게 */
-#bar { top: 0; bottom: auto; gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }   /* 예전 화면 파일이 남아 있어도 항상 위에 */
+#reader:not(.ui) #bar { transform: translateY(110%); opacity: 0; pointer-events: none; }
+/* 아래 툴바: 한 줄, 낮게 */
+#bar { top: auto; bottom: 0; gap: 2px; padding: 5px 6px; padding-bottom: calc(5px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }
 #bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
 #bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
 /* 툴바가 열려 있는 동안 쪽을 덮는 막: 다음 누르기는 툴바 닫기만 한다 (넘김 · 글 선택 · 길게 누르기 없음) */
 #scrim { position: fixed; inset: 0; z-index: 8; display: none; touch-action: none; }
 #reader.ui #scrim { display: block; }
-/* 위 가운데 손잡이 */
-#grab { position: fixed; top: calc(env(safe-area-inset-top) + 9px); left: 50%; transform: translateX(-50%); z-index: 9; width: 58px; height: 16px; border-radius: 8px;
+/* 손잡이: 쪽 번호와 같은 줄, 오른쪽 아래 — 따로 자리를 차지하지 않는다 */
+#grab { position: fixed; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 9px); z-index: 9; width: 44px; height: 16px; border-radius: 8px;
   background: color-mix(in srgb, var(--ink) 11%, transparent);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; touch-action: none; cursor: pointer; }
-#grab::after { content: ''; position: absolute; inset: -9px -24px -12px; }      /* 누르는 자리는 보이는 것보다 넓게 */
-#grab i { display: block; width: 26px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .6; }
+#grab::after { content: ''; position: absolute; inset: -14px -12px -9px -20px; }      /* 누르는 자리는 보이는 것보다 넓게 */
+#grab i { display: block; width: 22px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .6; }
 #reader.ui #grab { opacity: 0; pointer-events: none; }
 #slider { flex: 1; min-width: 60px; margin: 0 6px; height: 20px; background: none; -webkit-appearance: none; appearance: none; }
 #slider::-webkit-slider-runnable-track { height: 2px; background: var(--line); border-radius: 1px; }
