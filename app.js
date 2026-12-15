@@ -1172,12 +1172,12 @@ function showUI(on) { $('#reader').classList.toggle('ui', on); }
 (() => {
   const gr = $('#grab'); let y0 = null;
   gr.addEventListener('pointerdown', e => { y0 = e.clientY; e.stopPropagation(); });
-  gr.addEventListener('pointermove', e => { if (y0 !== null && y0 - e.clientY > 12) { showUI(true); y0 = null; } });
+  gr.addEventListener('pointermove', e => { if (y0 !== null && e.clientY - y0 > 12) { showUI(true); y0 = null; } });
   gr.addEventListener('pointerup', () => { if (y0 !== null) showUI(true); y0 = null; });
   // 위 메뉴를 위로 밀면 다시 숨김
   const bar = $('#bar'); let by = null;
   bar.addEventListener('pointerdown', e => { if (e.target === bar) by = e.clientY; });
-  bar.addEventListener('pointermove', e => { if (by !== null && e.clientY - by > 12) { showUI(false); by = null; } });
+  bar.addEventListener('pointermove', e => { if (by !== null && by - e.clientY > 12) { showUI(false); by = null; } });
   bar.addEventListener('pointerup', () => { by = null; });
 })();
 /* 폰의 뒤로 키 = 책꽂이로 */

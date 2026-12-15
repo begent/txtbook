@@ -105,13 +105,13 @@ body.paper .content, body.warm .content { -webkit-font-smoothing: antialiased; t
   background: var(--ui); backdrop-filter: blur(8px); z-index: 10; transition: transform .2s, opacity .2s; }
 .bar.top { top: 0; padding-top: calc(6px + env(safe-area-inset-top)); box-shadow: 0 1px 0 var(--line); }
 .bar.bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--line); }
-#reader:not(.ui) #bar { transform: translateY(110%); opacity: 0; pointer-events: none; }
+#reader:not(.ui) #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
 /* 위 막대: 한 줄, 낮게 */
-#bar { gap: 2px; padding: 5px 6px; padding-bottom: calc(5px + env(safe-area-inset-bottom)); }
+#bar { gap: 2px; padding: 5px 6px; padding-top: calc(5px + env(safe-area-inset-top)); }
 #bar .ib { min-width: 36px; height: 36px; font-size: 16px; }
 #bar #toLib { font-size: 14px; padding: 0 8px 0 4px; white-space: nowrap; }
 /* 위 가운데 손잡이 */
-#grab { position: fixed; bottom: env(safe-area-inset-bottom); left: 50%; transform: translateX(-50%); z-index: 9; width: 80px; height: 11px;
+#grab { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 9; width: 80px; height: 11px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none; cursor: pointer; }
 #grab i { display: block; width: 22px; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; }
 #reader.ui #grab { opacity: 0; pointer-events: none; }
