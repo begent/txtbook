@@ -987,7 +987,7 @@ async function openBook(id) {
   await ensureFont();
   pages = [];
   sizeStage(); paginate();
-  cur = findPage(st.pos);
+  cur = findPage(st.upto != null ? st.upto : st.pos);      // 「여기까지」를 찍어 두었으면 그 자리부터, 없으면 마지막에 보던 쪽
   render();
 }
 
@@ -1178,7 +1178,7 @@ function showUI(on) {
   sc.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); showUI(false); });
   for (const t of ['click', 'contextmenu', 'touchend']) sc.addEventListener(t, e => e.preventDefault(), { passive: false });
 })();
-/* 오른쪽 아래 손잡이(가로줄 둘): 누르거나 위로 끌면 아래 툴바가 올라온다 */
+/* 왼쪽 아래 손잡이(가로줄 둘): 누르거나 위로 끌면 아래 툴바가 올라온다 */
 (() => {
   const gr = $('#grab'); let y0 = null;
   gr.addEventListener('pointerdown', e => { y0 = e.clientY; e.stopPropagation(); });
@@ -1195,6 +1195,12 @@ addEventListener('popstate', () => { if (book) showLibrary(); });
 
 // 두드릴 때 브라우저가 단어를 골라 검색 창을 띄우는 것(크롬 「터치하여 검색」)을 막는다. 길게 눌러 고른 글은 그대로 둔다
 stage.addEventListener('touchend', e => { if (!selRange() && e.cancelable) e.preventDefault(); }, { passive: false });
+// 📍 = 가장 최근에 찍은 「여기까지」 자리로 바로
+$('#uptoBtn').onclick = () => {
+  if (!st || st.upto == null) { toast('찍어 둔 「여기까지」가 없습니다'); return; }
+  cur = findPage(st.upto); render(); saveState(); showUI(false);
+  toast(`여기까지 · ${st.uptoAt ? when(st.uptoAt) : ''}`);
+};
 $('#bmBtn').onclick = () => openPanel();
 $('#statBtn').onclick = () => openStats();
 $('#closeStats').onclick = () => { $('#stats').hidden = true; };
